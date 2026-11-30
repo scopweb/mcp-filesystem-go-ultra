@@ -42,12 +42,29 @@ func BenchmarkReadPath_CacheGet(b *testing.B) {
 		if _, err := e.ReadFileSnapshot(context.Background(), p); err != nil {
 			b.Fatal(err)
 		}
+		// The cache is keyed by the RESOLVED path: resolveContainmentPath
+		// runs EvalSymlinks, which expands the 8.3 short name on Windows, so
+		// the raw path is a different key.
+		resolved, err := resolveContainmentPath(p)
+		if err != nil {
+			b.Fatal(err)
+		}
 		b.Run(fmt.Sprintf("%d", size), func(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				data, _, hit := e.cache.GetFileFreshWithMeta(p)
-				if !hit || len(data) == 0 {
-					b.Fatal("expected a cache hit")
+				data, _, hit := e.cache.GetFileFreshWithMeta(resolved)
+				if hit {
+					if len(data) == 0 {
+						b.Fatal("empty cache entry")
+					}
+					continue
+				}
+				// A file larger than the cache entry limit (1 MiB) is never
+				// served from the byte cache: bigcache refuses the entry.
+				// What such a file keeps is the memoized OCC token, so the
+				// hash is not recomputed on every read.
+				if _, ok := e.cache.PeekFileHash(resolved); !ok {
+					b.Fatal("expected a memoized content hash")
 				}
 			}
 		})

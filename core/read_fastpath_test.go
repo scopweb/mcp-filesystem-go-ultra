@@ -86,9 +86,19 @@ func TestReadFileSnapshot_CachesHash(t *testing.T) {
 	}
 
 	// The cache entry must carry the hash.
-	_, meta, hit := e.cache.GetFileFreshWithMeta(p)
+	//
+	// The cache is keyed by the RESOLVED path, not by the path the caller
+	// passed: resolveContainmentPath runs EvalSymlinks, and on Windows that
+	// expands the 8.3 short name (C:\Users\RUNNER~1\... and
+	// C:\Users\runneradmin\... are the same file with two names). The lookup
+	// has to use the same key the engine used to store the entry.
+	resolved, err := resolveContainmentPath(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, meta, hit := e.cache.GetFileFreshWithMeta(resolved)
 	if !hit {
-		t.Fatal("expected a cache hit after a read")
+		t.Fatalf("expected a cache hit after a read (path=%q resolved=%q)", p, resolved)
 	}
 	if meta.Hash != want {
 		t.Fatalf("cached hash mismatch: got %q want %q", meta.Hash, want)
@@ -101,6 +111,43 @@ func TestReadFileSnapshot_CachesHash(t *testing.T) {
 	}
 	if second.Hash != first.Hash {
 		t.Fatalf("hash changed between reads: %s vs %s", first.Hash, second.Hash)
+	}
+}
+
+// TestReadFileSnapshot_CacheKeyIsTheResolvedPath pins the key space of the
+// content cache: the engine stores an entry under the RESOLVED path, so two
+// names for the same file share one entry instead of two. A symlink is the
+// portable way to exercise it; on Windows a short 8.3 name does the same
+// (C:\Users\RUNNER~1\... vs C:\Users\runneradmin\...), and that mismatch is
+// what broke the Windows CI.
+func TestReadFileSnapshot_CacheKeyIsTheResolvedPath(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "real.txt")
+	if err := os.WriteFile(target, []byte("payload\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link.txt")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlink not permitted: %v", err)
+	}
+	e := newTestEngine(dir)
+	t.Cleanup(func() { _ = e.Close() })
+
+	if _, err := e.ReadFileSnapshot(context.Background(), link); err != nil {
+		t.Fatalf("reading through the symlink failed: %v", err)
+	}
+
+	// The entry lives under the resolved target.
+	resolvedTarget, err := resolveContainmentPath(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, hit := e.cache.GetFileFreshWithMeta(resolvedTarget); !hit {
+		t.Fatalf("expected the cache entry under the resolved path %q", resolvedTarget)
+	}
+	// The name the caller used is NOT a second key: one file, one entry.
+	if _, _, hit := e.cache.GetFileFreshWithMeta(link); hit {
+		t.Fatal("the cache must not keep a second entry under the link name")
 	}
 }
 

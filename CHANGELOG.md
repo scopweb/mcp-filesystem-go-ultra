@@ -4,6 +4,44 @@
 
 ## [Unreleased]
 
+### fix(test): the content cache is keyed by the resolved path, and the test says so
+
+`TestReadFileSnapshot_CachesHash` failed on the Windows CI runner since `b0c5cc1`
+("expected a cache hit after a read") while it passed on Linux and on the
+maintainer's machine. The cause is the key space of the content cache, not the
+cache itself:
+
+- `resolveContainmentPath` runs `filepath.EvalSymlinks`, and on Windows that
+  returns the LONG path: the runner's temporary directory is
+  `C:\Users\RUNNER~1\AppData\Local\Temp`, which is the 8.3 short name of
+  `C:\Users\runneradmin\...`.
+- Since `b0c5cc1`, `ReadFileSnapshot` resolves the path once and keys the
+  cache by the RESOLVED path.
+- The test queried the cache with the path it had passed in, so it looked the
+  entry up under a name the engine never used.
+
+Nothing was broken for a client: the three cache consumers (`ReadFileSnapshot`,
+the read-range fast path and `ReadSnapshot`) all key by the resolved path, so
+one file keeps one entry whichever name it was reached by. Only the test mixed
+the two key spaces.
+
+The lookup now uses the same key the engine used, and a new test pins the
+contract in a portable way: reading through a symlink must leave a single
+entry, under the resolved target, and not a second one under the link name.
+
+**Verification:** `TestReadFileSnapshot_CachesHash` ·
+`TestReadFileSnapshot_CacheKeyIsTheResolvedPath` (new) · the rest of `core`
+green with the temporary directory on an 8.3 short path.
+
+### fix(bench): `BenchmarkReadPath_CacheGet` no longer expects a cache hit for a file that is never cached
+
+The benchmark asserted a cache hit for a 5 MB file, but the byte cache refuses
+entries above its 1 MiB entry limit, so that file is never served from it: the
+benchmark failed on every platform (the CI does not run `-bench`, so it went
+unnoticed). A file that does not fit keeps the memoized OCC token instead, so
+the benchmark now checks that the token is there and that the hash is not
+computed again.
+
 ### fix(security): `search_files` must never return the content of a secret file
 
 `read_file` denies credential files (`.env`, `credentials.json`, `id_rsa*`, `*.pem`, `*.key`,
