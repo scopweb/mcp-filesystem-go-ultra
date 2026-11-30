@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [4.9.3] - 2026-11-30
+
+Three fixes and one performance change, all in the git and read paths. The
+tool catalog does not change: the `tools` array a client receives is the same
+84.664 bytes (19.188 tokens, o200k) it was in v4.9.2.
+
 ### fix(security): Git LFS never runs a program the repository's own configuration names
 
 A repository's `.git/config` can name a program in a Git LFS key, and the
@@ -178,6 +184,20 @@ The wire cost did not change: a 5 MB read still returns 100 KB in total (49.906 
 `TestReadFileSnapshot_SecretSymlinkDenied` ·
 `TestReadFileSnapshot_LegitimateSymlinkStillReads` ·
 `TestReadFileSnapshot_OutsideAllowedDenied`.
+
+### The tool catalog is untouched
+
+None of the fixes above touches a description, a schema or a tool list: the
+`tools` array a client receives is the same 84.664 bytes (19.188 tokens,
+o200k) as in v4.9.2, in the three profiles.
+
+The tools with no visible use in the measured window — `backup`,
+`github_issues`, `minify_js` and `set_trace` — **stay in the ultra profile**.
+The premise "never used" is an artifact of the window of the proxy log, not a
+fact; it is re-evaluated with ~3 months of log (`--log-keep 10`, since
+v4.9.1). In the window measured on 30 November (37.903 calls, 2026-10-22 to
+2026-11-29) `wsl` was used twice, so it is no longer in that group.
+
 ## [4.9.2] - 2026-11-25
 
 ### fix(catalog): the `read_file` hint must not leave a dangling question

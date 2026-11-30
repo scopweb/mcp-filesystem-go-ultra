@@ -1,9 +1,9 @@
 ---
 name: filesystem-ultra-tools
-description: Tool catalog for filesystem-ultra MCP server v4.9.2. 35 tools ultra / 19 agent / 18 strict. Discovery order: list_allowed_directories, then project_map, then the specific tool; help(tool:X) only when a parameter is missing, never the full catalog at startup. If the client already lists the tools, do not call help(). Host filesystem, post-write verify, aliases disabled. Recommended flags: --profile=strict --compact-mode (--preset=minimal); add --response-mode=structured to keep every body once in structuredContent.
+description: Tool catalog for filesystem-ultra MCP server v4.9.3. 35 tools ultra / 19 agent / 18 strict. Discovery order: list_allowed_directories, then project_map, then the specific tool; help(tool:X) only when a parameter is missing, never the full catalog at startup. If the client already lists the tools, do not call help(). Host filesystem, post-write verify, aliases disabled. Recommended flags: --profile=strict --compact-mode (--preset=minimal); add --response-mode=structured to keep every body once in structuredContent.
 ---
 
-# Filesystem Ultra v4.9.2 — Tool Discovery
+# Filesystem Ultra v4.9.3 — Tool Discovery
 
 ## Canonical source and deployment
 
