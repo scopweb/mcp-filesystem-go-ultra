@@ -67,7 +67,13 @@ func gitSafeConfigPairs(hooks string) [][2]string {
 // them. A driver's name may be empty (`[filter ""]`, read back as
 // `filter..clean`, selected by `filter=`), so the name part is `.*`, not
 // `.+` (GHSA-pm7p-vphh-2cg7).
-const gitDriverPattern = `^(filter\..*\.(clean|smudge|process)|merge\..*\.driver|diff\..*\.(command|textconv)|branch\..+\.mergeoptions)$`
+//
+// Git LFS's driver is the user's own and keeps working, but the trusted
+// git-lfs process reads ITS OWN keys from the repository's config, and some
+// of them name a program: an extension's `clean` and `smudge`, and a
+// transfer agent's `path` and `args` (GHSA-6663-fm5v-gqm5). They are
+// emptied the same way the filter drivers are.
+const gitDriverPattern = `^(filter\..*\.(clean|smudge|process)|merge\..*\.driver|diff\..*\.(command|textconv)|branch\..+\.mergeoptions|lfs\.extension\..*\.(clean|smudge)|lfs\.customtransfer\..*\.(path|args)|lfs\.standalonetransferagent)$`
 
 // gitDriverKey matches the same keys in Go, for the listing this process
 // parses back.
@@ -90,8 +96,10 @@ func isGitBin(command string) bool {
 // applyGitHardening returns the argv and environment for one git invocation.
 // Non-git commands are returned unchanged. enumerate adds empty overrides for
 // command-bearing keys defined in this repository's own config (filter,
-// merge and diff drivers) and in the config of each checked-out submodule.
-// Global drivers such as Git LFS are left alone.
+// merge and diff drivers, and the programs Git LFS's own driver would read
+// from it) and in the config of each checked-out submodule. Global drivers
+// such as Git LFS keep working; what the repository's config names FOR them
+// is emptied (GHSA-6663-fm5v-gqm5).
 //
 // The drivers are read again for every invocation, so a command that writes
 // the working tree cannot leave a driver that a later command in the same
@@ -267,6 +275,9 @@ func gitSafeEnviron(pairs [][2]string) []string {
 		if strings.HasPrefix(e, "GIT_NO_LAZY_FETCH=") {
 			continue
 		}
+		if strings.HasPrefix(e, "GIT_LFS_SKIP_SMUDGE=") {
+			continue
+		}
 		out = append(out, e)
 	}
 	out = append(out, "GIT_PAGER=")
@@ -277,6 +288,14 @@ func gitSafeEnviron(pairs [][2]string) []string {
 	// remote's name is the repository's choice. GIT_NO_LAZY_FETCH=1 turns
 	// the fetch off, so a missing object is an error (GHSA-87qg-cmw8-jc5m).
 	out = append(out, "GIT_NO_LAZY_FETCH=1")
+	// Git LFS's smudge filter writes each file's pointer instead of its
+	// content when this is set, so a checkout or merge never downloads an
+	// object, and never starts the programs a download runs: the SSH
+	// command, the credential helper and the askpass program the
+	// repository's configuration names for an endpoint it chooses. The
+	// repository's configuration cannot turn it back on, because git-lfs
+	// reads this from the environment only (GHSA-6663-fm5v-gqm5).
+	out = append(out, "GIT_LFS_SKIP_SMUDGE=1")
 	out = append(out, "GIT_CONFIG_COUNT="+strconv.Itoa(count+len(pairs)))
 	for i, kv := range pairs {
 		idx := count + i
@@ -312,11 +331,19 @@ func scopedDriverPairs(listing string) [][2]string {
 	for i := 0; i+1 < len(fields); i += 2 {
 		scope := strings.ToLower(strings.TrimSpace(fields[i]))
 		key, _, _ := strings.Cut(fields[i+1], "\n")
-		key = strings.ToLower(strings.TrimSpace(key))
+		key = strings.TrimSpace(key)
+		// Git reports the section and the variable in lower case and the
+		// subsection as the repository wrote it, and a subsection is
+		// case-sensitive: `lfs.extension.POC.clean` and
+		// `lfs.extension.poc.clean` are two different keys. The override
+		// therefore keeps the key as reported, so it shadows the one the
+		// repository defines, and the lower-cased copy is only used to
+		// recognize the key.
+		lower := strings.ToLower(key)
 		if key == "" || seen[key] || trustedGitScope[scope] {
 			continue
 		}
-		if !gitDriverKey.MatchString(key) {
+		if !gitDriverKey.MatchString(lower) {
 			continue
 		}
 		seen[key] = true

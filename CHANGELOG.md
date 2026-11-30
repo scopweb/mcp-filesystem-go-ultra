@@ -4,6 +4,57 @@
 
 ## [Unreleased]
 
+### fix(security): Git LFS never runs a program the repository's own configuration names
+
+A repository's `.git/config` can name a program in a Git LFS key, and the
+trusted `git-lfs` driver runs it. The driver itself is the user's own and
+keeps working, but the trusted process reads *its own* keys from the
+repository's configuration, and some of them are programs:
+
+| Key in the repository's `.git/config` | What runs it |
+|---|---|
+| `lfs.extension.<name>.clean` | `git status`, `git diff`, `git add` |
+| `lfs.extension.<name>.smudge` | `git checkout`, `git merge` |
+| `lfs.standalonetransferagent` with `lfs.customtransfer.<name>.path` and `.args` | `git checkout`, `git merge` |
+
+The read-only `git status` is enough: a file whose stat data differs from the
+index (an unpacked archive, a shared folder, a vendored tree) is read again,
+and reading it applies the clean filter, so the program runs during a call
+that changes nothing. The same trap is open to `core.sshCommand`,
+`credential.helper` and `core.askpass` when the repository chooses the LFS
+endpoint.
+
+The fix follows mcp-server-git v2.6.0 (2026.11.27), which closed
+[GHSA-6663-fm5v-gqm5](https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6663-fm5v-gqm5):
+
+- The repository's own `lfs.extension.*.(clean|smudge)`,
+  `lfs.customtransfer.*.(path|args)` and `lfs.standalonetransferagent` are
+  emptied the same way the filter drivers are, in the scopes the repository
+  owns (its `.git/config`, a worktree's `config.worktree`, the files they
+  include, and each checked-out submodule's own configuration). The scope the
+  user wrote is left alone, so their own extension programs keep working.
+- `GIT_LFS_SKIP_SMUDGE=1` is set for every git invocation, so a checkout or
+  a merge never downloads an object and never starts the programs a download
+  runs. The repository's configuration cannot turn it back on: git-lfs reads
+  it from the environment only.
+
+An emptied extension makes Git LFS fail the command rather than run
+anything, and a checkout or merge writes each Git LFS file as its pointer
+file. `git lfs pull` (or `git lfs checkout`, when the objects are already
+local) replaces the pointers with the content afterwards.
+
+The override keeps each key as git reported it: a subsection is
+case-sensitive, so `lfs.extension.POC.clean` and `lfs.extension.poc.clean`
+are two different keys, and a lower-cased override would define a new one
+instead of shadowing the repository's.
+
+**Verification:** `TestLocalDriverOverrides_EmptiesTheRepositorysLFSPrograms` ·
+`TestLocalDriverOverrides_KeepsTheUsersOwnLFSPrograms` ·
+`TestGitSafeEnviron_SetsLFSSkipSmudge` ·
+`TestExecGitCommand_RepositoryLFSProgramNeverRuns` (end to end, with a
+stand-in for git-lfs and a control that shows the program does run without
+the hardening) · `TestSubmoduleDriverOverrides_EmptiesTheSubmodulesLFSPrograms`.
+
 ### fix(test): the content cache is keyed by the resolved path, and the test says so
 
 `TestReadFileSnapshot_CachesHash` failed on the Windows CI runner since `b0c5cc1`
