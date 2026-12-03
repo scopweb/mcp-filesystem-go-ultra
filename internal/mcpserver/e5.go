@@ -368,6 +368,57 @@ func searchStructured(text string, scope map[string]any, matches []map[string]an
 	return m
 }
 
+// groupSearchMatches collapses a page of content hits so each path is stated
+// once. Clients that serialize structuredContent were repeating the full path
+// on every hit; the text block was already grouped. Filename and summary rows
+// have no line and stay flat (already one path each). Call this after
+// fitSearchStructured, which pages a flat list.
+func groupSearchMatches(sc map[string]any) map[string]any {
+	raw, _ := sc["matches"].([]map[string]any)
+	if len(raw) == 0 {
+		return sc
+	}
+	if _, ok := raw[0]["line"]; !ok {
+		return sc
+	}
+	groups := make([]map[string]any, 0, 4)
+	var cur map[string]any
+	var hits []map[string]any
+	flush := func() {
+		if cur == nil {
+			return
+		}
+		cur["hits"] = hits
+		groups = append(groups, cur)
+		cur = nil
+		hits = nil
+	}
+	for _, m := range raw {
+		path, _ := m["path"].(string)
+		if cur == nil || cur["path"] != path {
+			flush()
+			cur = map[string]any{"path": path}
+		}
+		hit := map[string]any{}
+		if line, ok := m["line"]; ok {
+			hit["line"] = line
+		}
+		if text, ok := m["text"]; ok {
+			hit["text"] = text
+		}
+		if ctx, ok := m["context"]; ok {
+			hit["context"] = ctx
+		}
+		if nums, ok := m["context_line_numbers"]; ok {
+			hit["context_line_numbers"] = nums
+		}
+		hits = append(hits, hit)
+	}
+	flush()
+	sc["matches"] = groups
+	return sc
+}
+
 func parseCountOnly(text string) int {
 	if m := searchCountLine.FindStringSubmatch(text); m != nil {
 		n, _ := strconv.Atoi(m[1])

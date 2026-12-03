@@ -486,6 +486,9 @@ func registerCoreTools(reg *toolRegistry) {
 			"max_lines without start_line/end_line and mode omitted/all: first N consecutive lines. Binary: encoding=\"base64\". "+
 			"Batch: paths JSON array (same range and the 300-line cap apply to every file; leer fichero). "+
 			contextPackHint(reg.profile)+
+			"Text block prefixes each line with its absolute file line number (6-wide + tab). "+
+			"structuredContent.content is the raw body — strip that prefix before edit_file old_text/new_text. "+
+			"line_numbers:false disables the prefix. "+
 			"To MODIFY files use edit_file."),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithDestructiveHintAnnotation(false),
@@ -500,6 +503,7 @@ func registerCoreTools(reg *toolRegistry) {
 		mcp.WithNumber("byte_offset", mcp.Description("0-based byte offset into start_line when a line was cut. Pass the continuation value. Must be a rune boundary. Do not advance start_line instead.")),
 		mcp.WithString("encoding", mcp.Description("Set to \"base64\" to read file as base64-encoded binary"), mcp.Enum("utf-8", "utf8", "base64")),
 		mcp.WithString("detail", mcp.Description("summary|normal|full. Batch summary omits file bodies (keeps path/hash). detail shapes structuredContent; compact-mode trims text."), mcp.Enum("summary", "normal", "full")),
+		mcp.WithBoolean("line_numbers", mcp.Description("Prefix each text-block line with its absolute file line number (cat -n, 6-wide + tab). Default true. Does not change structuredContent.content or content_hash. Strip the prefix before edit_file old_text/new_text. Pass false for a raw text block. Ignored for base64.")),
 	)
 	reg.readFileHandler = auditWrap(engine, "read_file", func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		// Batch mode: read multiple files in one call
@@ -539,6 +543,7 @@ func registerCoreTools(reg *toolRegistry) {
 				return mcp.NewToolResultError("paths array is empty"), nil
 			}
 			startLine, endLine, maxLines, mode, lineLimit, lineLimitSet := readRangeArgs(args)
+			lineNumbers := lineNumbersArg(args)
 			byteOffset := 0
 			if v, ok := args["byte_offset"].(float64); ok {
 				byteOffset = int(v)
@@ -599,6 +604,8 @@ func registerCoreTools(reg *toolRegistry) {
 				piece := proj.Text
 				if proj.Err != "" {
 					piece = "ERROR: " + proj.Err + "\n"
+				} else if lineNumbers {
+					piece = numberedReadFallback(proj.Text, proj.StartLine)
 				}
 				need := len(header) + len(piece)
 				if piece != "" && !strings.HasSuffix(piece, "\n") {
@@ -625,9 +632,9 @@ func registerCoreTools(reg *toolRegistry) {
 					if proj.Truncated {
 						anyTrunc = true
 					}
-					results.WriteString(proj.Text)
-					remaining -= len(proj.Text)
-					if !strings.HasSuffix(proj.Text, "\n") {
+					results.WriteString(piece)
+					remaining -= len(piece)
+					if !strings.HasSuffix(piece, "\n") {
 						results.WriteString("\n")
 						remaining--
 					}
@@ -674,8 +681,10 @@ func registerCoreTools(reg *toolRegistry) {
 		encoding := ""
 		maxLineLength := 0
 		maxLineLengthSet := false
+		lineNumbers := true
 
 		if args, ok := request.Params.Arguments.(map[string]interface{}); ok {
+			lineNumbers = lineNumbersArg(args)
 			if ml, ok := args["max_lines"].(float64); ok {
 				maxLines = int(ml)
 			}
@@ -754,9 +763,13 @@ func registerCoreTools(reg *toolRegistry) {
 		} else {
 			core.SetLinesRead(ctx, proj.TotalLines)
 		}
+		textBody := proj.Text
+		if lineNumbers {
+			textBody = numberedReadFallback(proj.Text, proj.StartLine)
+		}
 		sc, text := finishRead(engine,
 			readStructuredMeta(resolveAbsForResponse(path), proj.Text, contentHash, proj, nil),
-			proj.Text,
+			textBody,
 			readSummary(path, contentHash, proj.TotalLines, proj.Truncated),
 			false,
 		)

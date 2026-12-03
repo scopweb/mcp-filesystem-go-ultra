@@ -24,10 +24,11 @@ func finishRead(engine *core.UltraFastEngine, payload map[string]any, fullText, 
 	return payload, summary
 }
 
-// structuredBodyNotice is the recovery hint for clients that never render
-// structuredContent. The body itself stays out of the text block: the summary
-// only says where it is and how to get it back.
-const structuredBodyNotice = "if your client does not show structuredContent, start the server with --response-mode=compat and restart"
+// structuredBodyNotice is the recovery hint for a text-only client. It is
+// printed once, on list_allowed_directories, when the server is in structured
+// mode. Repeating it on every tool result is noise once the client already
+// reads structuredContent.
+const structuredBodyNotice = "structured mode keeps bodies in structuredContent. A text-only client needs --response-mode=compat and a restart."
 
 func readSummary(path, hash string, lines int, truncated bool) string {
 	flag := ""
@@ -35,9 +36,9 @@ func readSummary(path, hash string, lines int, truncated bool) string {
 		flag = " truncated"
 	}
 	if hash == "" {
-		return fmt.Sprintf("read %s | %d lines%s | body in structuredContent, not in this text; %s", path, lines, flag, structuredBodyNotice)
+		return fmt.Sprintf("read %s | %d lines%s | body in structuredContent", path, lines, flag)
 	}
-	return fmt.Sprintf("read %s | %d lines%s | %s | body in structuredContent, not in this text; %s", path, lines, flag, hash, structuredBodyNotice)
+	return fmt.Sprintf("read %s | %d lines%s | %s | body in structuredContent", path, lines, flag, hash)
 }
 
 func batchReadSummary(files []map[string]any, truncated bool) string {
@@ -53,7 +54,7 @@ func batchReadSummary(files []map[string]any, truncated bool) string {
 	if truncated {
 		flag = " truncated"
 	}
-	return fmt.Sprintf("read %d files | ok=%d fail=%d%s | bodies in files[].content of structuredContent, not in this text; %s", len(files), ok, failed, flag, structuredBodyNotice)
+	return fmt.Sprintf("read %d files | ok=%d fail=%d%s | bodies in files[].content", len(files), ok, failed, flag)
 }
 
 func presentRead(engine *core.UltraFastEngine, payload map[string]any, fullText, summary string, batch, ok bool) *mcp.CallToolResult {
@@ -94,8 +95,7 @@ func listingSummary(path string, count int, truncated bool) string {
 	if truncated {
 		flag = " truncated"
 	}
-	return fmt.Sprintf("list %s | %d entries%s | entries in structuredContent, not in this text; %s",
-		path, count, flag, structuredBodyNotice)
+	return fmt.Sprintf("list %s | %d entries%s | entries in structuredContent", path, count, flag)
 }
 
 // searchBodySummary is the brief text of a search when the hits have to stay
@@ -104,12 +104,11 @@ func searchBodySummary(message string) string {
 	if message == "" {
 		return ""
 	}
-	return message + " | hits in structuredContent.matches, not in this text; " + structuredBodyNotice
+	return message + " | hits in structuredContent.matches"
 }
 
 // projectMapSummary is the brief text of a project map when the skeleton has
 // to stay once, in structuredContent.structure and .summary.
 func projectMapSummary(path string, files, dirs, entries int) string {
-	return fmt.Sprintf("project_map %s | %d entries | %d files | %d dirs | skeleton in structuredContent, not in this text; %s",
-		path, entries, files, dirs, structuredBodyNotice)
+	return fmt.Sprintf("project_map %s | %d entries | %d files | %d dirs | skeleton in structuredContent", path, entries, files, dirs)
 }

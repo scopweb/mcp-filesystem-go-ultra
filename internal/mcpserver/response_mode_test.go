@@ -53,11 +53,11 @@ func TestReadFile_StructuredModeKeepsBatchBodyOnce(t *testing.T) {
 			t.Fatalf("%#v", fm)
 		}
 	}
-	if !strings.Contains(text, "structuredContent") {
+	if !strings.Contains(text, "files[].content") {
 		t.Fatalf("summary does not say where the body is: %s", text)
 	}
-	if !strings.Contains(text, "--response-mode=compat") {
-		t.Fatalf("summary does not offer the compat fallback: %s", text)
+	if strings.Contains(text, "--response-mode=compat") {
+		t.Fatalf("compat hint must not repeat on every read: %s", text)
 	}
 }
 
@@ -80,8 +80,8 @@ func TestReadFile_StructuredSummaryPointsToCompatFallback(t *testing.T) {
 	if !strings.Contains(text, "structuredContent") {
 		t.Fatalf("summary does not say where the body is: %s", text)
 	}
-	if !strings.Contains(text, "--response-mode=compat") {
-		t.Fatalf("summary does not offer the compat fallback: %s", text)
+	if strings.Contains(text, "--response-mode=compat") {
+		t.Fatalf("compat hint must not repeat on every read: %s", text)
 	}
 	m, _ := res.StructuredContent.(map[string]any)
 	body, _ := m["content"].(string)
@@ -183,8 +183,11 @@ func TestListDirectory_StructuredModeKeepsListingOnce(t *testing.T) {
 	if strings.Contains(text, "alpha.txt") || strings.Contains(text, "beta.txt") {
 		t.Fatalf("text fallback repeated the listing:\n%s", text)
 	}
-	if !strings.Contains(text, "structuredContent") || !strings.Contains(text, "--response-mode=compat") {
-		t.Fatalf("summary does not point at the body and the fallback: %s", text)
+	if !strings.Contains(text, "structuredContent") {
+		t.Fatalf("summary does not point at the body: %s", text)
+	}
+	if strings.Contains(text, "--response-mode=compat") {
+		t.Fatalf("compat hint must not repeat on every listing: %s", text)
 	}
 	m, _ := res.StructuredContent.(map[string]any)
 	if m["presentation"] != core.ResponseModeStructured {

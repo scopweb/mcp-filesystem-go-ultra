@@ -483,6 +483,81 @@ func readRangeArgs(args map[string]interface{}) (startLine, endLine, maxLines in
 	return
 }
 
+// lineNumbersArg reports whether the text block should carry absolute line
+// numbers. Omitted means yes. structuredContent.content is never numbered.
+func lineNumbersArg(args map[string]interface{}) bool {
+	if args == nil {
+		return true
+	}
+	if v, ok := args["line_numbers"].(bool); ok {
+		return v
+	}
+	return true
+}
+
+// formatNumberedLines prefixes each file line with its absolute number,
+// right-aligned in 6 columns and a tab (cat -n). A trailing CR on a line is
+// kept so a CRLF body still round-trips if the prefix is stripped. This is a
+// text-block presentation only.
+func formatNumberedLines(body string, startLine int) string {
+	if body == "" {
+		return ""
+	}
+	if startLine < 1 {
+		startLine = 1
+	}
+	nl := string([]byte{10})
+	trailingNL := strings.HasSuffix(body, nl)
+	lines := strings.Split(body, nl)
+	if trailingNL && len(lines) > 0 && lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	var b strings.Builder
+	b.Grow(len(body) + len(lines)*8)
+	for i, line := range lines {
+		fmt.Fprintf(&b, "%6d"+string([]byte{9})+"%s"+nl, startLine+i, line)
+	}
+	return b.String()
+}
+
+// splitReadFooters separates file lines from the presentation footers
+// projectRead appends. The width footer is peeled first because applyLineLimit
+// adds it after the range footer.
+func splitReadFooters(text string) (body, footer string) {
+	body = text
+	nl := string([]byte{10})
+	marker := nl + "[truncated "
+	if i := strings.LastIndex(body, marker); i >= 0 && len(body)-i <= 80 {
+		rest := body[i:]
+		if strings.Count(rest, nl) == 1 && strings.Contains(rest, "max_line_length=") && strings.HasSuffix(rest, "]") {
+			footer = rest
+			body = body[:i]
+		}
+	}
+	stripped := stripProjectionFooter(body)
+	if len(stripped) < len(body) {
+		footer = body[len(stripped):] + footer
+		body = stripped
+	}
+	return body, footer
+}
+
+// numberedReadFallback is the readable text block for a read. File lines are
+// numbered; footers are not. If prefixes would push a spill-sized page over
+// claudeSpillChars, the raw text is returned so the client cap still holds.
+// structuredContent.content stays the unnumbered body.
+func numberedReadFallback(text string, startLine int) string {
+	body, footer := splitReadFooters(text)
+	if body == "" {
+		return text
+	}
+	out := formatNumberedLines(body, startLine) + footer
+	if len(out) > claudeSpillChars {
+		return text
+	}
+	return out
+}
+
 func projectRead(content, path string, startLine, endLine, maxLines int, mode string, lineLimit int) readProjection {
 	return projectReadCursor(content, path, startLine, endLine, maxLines, mode, lineLimit, 0, 0)
 }

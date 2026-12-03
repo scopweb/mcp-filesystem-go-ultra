@@ -47,11 +47,12 @@ func bodyBeforeTruncationFooter(text string) string {
 }
 
 func hasNumberedLine(text string, n int) bool {
-	return regexp.MustCompile(fmt.Sprintf(`(?m)^line %d$`, n)).MatchString(text)
+	// Accept the raw body and the cat -n text block (6-wide number + tab).
+	return regexp.MustCompile(fmt.Sprintf(`(?m)^(?:[ ]*\d+\t)?line %d$`, n)).MatchString(text)
 }
 
 func collectNumberedLines(text string) []int {
-	re := regexp.MustCompile(`(?m)^line (\d+)$`)
+	re := regexp.MustCompile(`(?m)^(?:[ ]*\d+\t)?line (\d+)$`)
 	matches := re.FindAllStringSubmatch(text, -1)
 	out := make([]int, 0, len(matches))
 	for _, m := range matches {
@@ -225,8 +226,15 @@ func TestReadFileHandler_MaxLinesPrefixOmittedAndAll(t *testing.T) {
 		if strings.Contains(text, "To continue:") || strings.Contains(text, "[Truncated:") {
 			t.Fatalf("text must not request continuation:\n%s", text)
 		}
-		if !strings.Contains(asString(m["content"]), body) {
-			t.Fatal("structured content must include the same prefix")
+		raw := asString(m["content"])
+		if strings.Contains(raw, "\tline ") {
+			t.Fatal("structured content must stay raw, without line-number prefixes")
+		}
+		if !strings.Contains(raw, "line 1") {
+			t.Fatal("structured content lost the body")
+		}
+		if !regexp.MustCompile(`(?m)^[ ]*1\tline 1$`).MatchString(body) {
+			t.Fatalf("text block missing absolute line number:\n%s", body)
 		}
 	}
 }

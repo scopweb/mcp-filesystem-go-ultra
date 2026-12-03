@@ -54,6 +54,9 @@ func formatAllowedDirectories(engine *core.UltraFastEngine) string {
 		}
 		body = header + ":\n" + strings.Join(paths, "\n")
 	}
+	if engine.StructuredResponses() {
+		body += "\n" + structuredBodyNotice
+	}
 	return body + buildIdentitySuffix()
 }
 
@@ -101,8 +104,16 @@ func allowedDirectoriesStructured(reg *toolRegistry, text string) map[string]any
 		"version":       serverVersion,
 		"commit":        BuildCommit,
 		"build_date":    BuildDate,
-		"message":       allowedDirectoriesSummary(paths, source),
+		"message":       allowedDirectoriesMessage(engine, paths, source),
 	}
+}
+
+func allowedDirectoriesMessage(engine *core.UltraFastEngine, paths []string, source string) string {
+	msg := allowedDirectoriesSummary(paths, source)
+	if engine != nil && engine.StructuredResponses() {
+		msg += " " + structuredBodyNotice
+	}
+	return msg
 }
 
 func allowedDirectoriesSummary(paths []string, source string) string {

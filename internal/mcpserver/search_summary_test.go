@@ -35,9 +35,17 @@ func TestSearchSummary_DoesNotDuplicateMatches(t *testing.T) {
 	if !strings.Contains(msg, "116 coincidencias en contenido") {
 		t.Fatalf("summary: %q", msg)
 	}
-	matches := e5Maps(m["matches"])
-	if len(matches) != 116 {
-		t.Fatalf("matches=%d", len(matches))
+	groups := e5Maps(m["matches"])
+	shown := 0
+	for _, g := range groups {
+		if hits := e5Maps(g["hits"]); len(hits) > 0 {
+			shown += len(hits)
+			continue
+		}
+		shown++
+	}
+	if shown != 116 {
+		t.Fatalf("matches=%d groups=%d", shown, len(groups))
 	}
 	text := resultText(t, res)
 	if !strings.Contains(text, "HIT-001") {

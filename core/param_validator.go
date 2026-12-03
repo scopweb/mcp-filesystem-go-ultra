@@ -91,6 +91,7 @@ var toolSchemas = map[string]ToolParamSchema{
 		"byte_offset":     {Type: ParamNumber},
 		"encoding":        {Type: ParamString},
 		"detail":          {Type: ParamString},
+		"line_numbers":    {Type: ParamBoolean},
 	},
 	"write_file": {
 		"path":           {Type: ParamString, Required: true},

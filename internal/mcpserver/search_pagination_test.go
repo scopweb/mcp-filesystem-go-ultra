@@ -147,8 +147,15 @@ func TestSearch_ManyHitsOneFile(t *testing.T) {
 		"path": dir, "pattern": "hit line", "include_content": true, "max_results": float64(10),
 	})
 	m, _ := res.StructuredContent.(map[string]any)
-	if len(e5Maps(m["matches"])) != 10 {
-		t.Fatalf("page: %#v", m)
+	groups := e5Maps(m["matches"])
+	if len(groups) != 1 {
+		t.Fatalf("expected one path group, got %d: %#v", len(groups), m["matches"])
+	}
+	if len(e5Maps(groups[0]["hits"])) != 10 {
+		t.Fatalf("page hits: %#v", groups[0])
+	}
+	if _, repeated := e5Maps(groups[0]["hits"])[0]["path"]; repeated {
+		t.Fatal("path repeated on each hit")
 	}
 	if m["truncated"] != true {
 		t.Fatal("expected truncated")

@@ -348,7 +348,7 @@ func registerSearchTools(reg *toolRegistry) {
 			"Search and find files by name or content. Replaces bash grep/find/rg — NEVER use the shell. "+
 			"Honors .gitignore by default (no_ignore=false). Cap with max_results. structuredContent includes truncated and hidden_count. "+
 			"Supports regex, count_only, include_content, include_context. "+
-			"Default output is grouped ripgrep-style (path header, then line:text). Pass output_format:\"text\" for the legacy verbose layout. "+
+			"Default output is grouped ripgrep-style (path header, then line:text) in the text block and in structuredContent.matches (path once, then hits[]). Pass output_format:\"text\" for the legacy verbose layout that repeats the path. "+
 			"Use search_files to find, then edit_file to modify. Related: edit_file, read_file, multi_edit, batch_operations."),
 		mcp.WithString("path", mcp.Required(), mcp.Description("Base directory or file (WSL or Windows format)")),
 		mcp.WithString("pattern", mcp.Required(), mcp.Description("Regex or literal pattern")),
@@ -530,6 +530,9 @@ func registerSearchTools(reg *toolRegistry) {
 		// Text is already within claudeSpillChars. structuredContent repeats
 		// the hits and its JSON can still spill; cut matches, keep the hint.
 		sc = fitSearchStructured(sc, claudeSpillChars)
+		// Group after the byte-budget fit, which pages a flat hit list.
+		// Content hits then state each path once.
+		sc = groupSearchMatches(sc)
 		return mcp.NewToolResultStructured(sc, text), nil
 	})
 	reg.addTool(searchFilesTool, reg.searchFilesHandler)

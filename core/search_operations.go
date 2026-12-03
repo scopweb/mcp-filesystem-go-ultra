@@ -265,22 +265,11 @@ func (e *UltraFastEngine) formatAdvancedSearchOutput(matches []SearchMatch, patt
 	}
 	var result strings.Builder
 	n := len(matches)
-	if outputFormat == "auto" {
+	// json returned above. Empty, auto and legacy names (content, count,
+	// files_with_matches) stay grouped: path once, then line:text. Only
+	// explicit "text" repeats the path. Compact mode must not override that.
+	if outputFormat != "text" {
 		result.WriteString(formatSearchGrouped(matches, includeContext, contextLines))
-	} else if e.config.CompactMode && outputFormat != "text" {
-		if totalBeforeCap > n {
-			result.WriteString(fmt.Sprintf("%d matches (showing %d-%d)\n", totalBeforeCap, offset+1, offset+n))
-		} else {
-			result.WriteString(fmt.Sprintf("%d matches\n", n))
-		}
-		if includeContext {
-			result.WriteString(formatMergedContext(matches, true))
-		} else {
-			for i := 0; i < n; i++ {
-				match := matches[i]
-				result.WriteString(fmt.Sprintf("%s:%d[%d:%d] %s\n", match.File, match.LineNumber, match.MatchStart, match.MatchEnd, match.Line))
-			}
-		}
 	} else {
 		if totalBeforeCap > n {
 			result.WriteString(fmt.Sprintf("🔍 Found %d matches for pattern '%s' (showing %d-%d):\n\n", totalBeforeCap, pattern, offset+1, offset+n))
