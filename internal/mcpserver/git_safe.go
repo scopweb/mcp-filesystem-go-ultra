@@ -13,8 +13,10 @@ import (
 )
 
 // gitNeutralHooksDir is an empty directory this process owns. Pointing
-// core.hooksPath at it stops a repository's .git/hooks from running.
-// One directory per process is enough: it is never given a hook.
+// core.hooksPath at it stops a repository's .git/hooks scripts from running.
+// It does not stop a hook defined in configuration (hook.<name>.command,
+// Git 2.54+); those are turned off by name. One directory per process is
+// enough: it is never given a hook.
 var gitNeutralHooksDir = sync.OnceValue(func() string {
 	dir, err := os.MkdirTemp("", "fsultra-githooks-")
 	if err != nil || dir == "" {
@@ -64,16 +66,20 @@ func gitSafeConfigPairs(hooks string) [][2]string {
 
 // gitDriverPattern matches the command-bearing configuration keys a
 // repository's own config may define, the way mcp-server-git v2.5.0 lists
-// them. A driver's name may be empty (`[filter ""]`, read back as
-// `filter..clean`, selected by `filter=`), so the name part is `.*`, not
-// `.+` (GHSA-pm7p-vphh-2cg7).
+// them, plus the config hooks Git 2.54 runs beside the hooks directory
+// (GHSA-j4hr-p3xr-v32q). A driver's name may be empty (`[filter ""]`, read
+// back as `filter..clean`, selected by `filter=`), so the name part is `.*`,
+// not `.+` (GHSA-pm7p-vphh-2cg7). A hook name may be empty or contain dots
+// the same way (`hook..command`, `hook.Dotted.name.command`).
 //
 // Git LFS's driver is the user's own and keeps working, but the trusted
 // git-lfs process reads ITS OWN keys from the repository's config, and some
 // of them name a program: an extension's `clean` and `smudge`, and a
 // transfer agent's `path` and `args` (GHSA-6663-fm5v-gqm5). They are
-// emptied the same way the filter drivers are.
-const gitDriverPattern = `^(filter\..*\.(clean|smudge|process)|merge\..*\.driver|diff\..*\.(command|textconv)|branch\..+\.mergeoptions|lfs\.extension\..*\.(clean|smudge)|lfs\.customtransfer\..*\.(path|args)|lfs\.standalonetransferagent)$`
+// emptied the same way the filter drivers are. A hook is not emptied: an
+// empty command is an error Git still tries to run, so driverOverride turns
+// the hook off instead.
+const gitDriverPattern = `^(filter\..*\.(clean|smudge|process)|merge\..*\.driver|diff\..*\.(command|textconv)|branch\..+\.mergeoptions|lfs\.extension\..*\.(clean|smudge)|lfs\.customtransfer\..*\.(path|args)|lfs\.standalonetransferagent|hook\..*\.(command|event))$`
 
 // gitDriverKey matches the same keys in Go, for the listing this process
 // parses back.
@@ -94,12 +100,14 @@ func isGitBin(command string) bool {
 }
 
 // applyGitHardening returns the argv and environment for one git invocation.
-// Non-git commands are returned unchanged. enumerate adds empty overrides for
+// Non-git commands are returned unchanged. enumerate adds overrides for
 // command-bearing keys defined in this repository's own config (filter,
-// merge and diff drivers, and the programs Git LFS's own driver would read
-// from it) and in the config of each checked-out submodule. Global drivers
-// such as Git LFS keep working; what the repository's config names FOR them
-// is emptied (GHSA-6663-fm5v-gqm5).
+// merge and diff drivers, the programs Git LFS's own driver would read from
+// it, and hooks defined in configuration) and in the config of each
+// checked-out submodule. Global drivers such as Git LFS keep working; what
+// the repository's config names FOR them is emptied (GHSA-6663-fm5v-gqm5).
+// A configured hook is turned off (hook.<name>.enabled=false) rather than
+// emptied.
 //
 // The drivers are read again for every invocation, so a command that writes
 // the working tree cannot leave a driver that a later command in the same
@@ -307,9 +315,10 @@ func gitSafeEnviron(pairs [][2]string) []string {
 	return out
 }
 
-// localDriverOverrides empties the command-bearing keys defined by this
+// localDriverOverrides disarms the command-bearing keys defined by this
 // repository's own configuration: its .git/config, a worktree's
-// config.worktree, and the files they include. The scopes the user wrote
+// config.worktree, and the files they include. Drivers are emptied; a hook
+// defined in that configuration is turned off. The scopes the user wrote
 // (system, global) and the command scope this process sets are left alone.
 // The probe itself already carries the static overrides, so a core.fsmonitor
 // on the repo cannot run while the list is being read.
@@ -321,9 +330,10 @@ func localDriverOverrides(ctx context.Context, dir string) [][2]string {
 	return scopedDriverPairs(out)
 }
 
-// scopedDriverPairs turns a `--show-scope -z` config listing into empty
-// overrides for the command-bearing keys a repository defines. The listing
-// is `<scope>\0<key>\n<value>\0` per entry.
+// scopedDriverPairs turns a `--show-scope -z` config listing into the
+// overrides that disarm the command-bearing keys a repository defines. The
+// listing is `<scope>\0<key>\n<value>\0` per entry. Drivers are emptied;
+// a configured hook is turned off (driverOverride).
 func scopedDriverPairs(listing string) [][2]string {
 	fields := strings.Split(listing, "\x00")
 	seen := map[string]bool{}
@@ -340,24 +350,47 @@ func scopedDriverPairs(listing string) [][2]string {
 		// repository defines, and the lower-cased copy is only used to
 		// recognize the key.
 		lower := strings.ToLower(key)
-		if key == "" || seen[key] || trustedGitScope[scope] {
+		if key == "" || trustedGitScope[scope] {
 			continue
 		}
 		if !gitDriverKey.MatchString(lower) {
 			continue
 		}
-		seen[key] = true
-		pairs = append(pairs, [2]string{key, ""})
+		overrideKey, value := driverOverride(key)
+		if overrideKey == "" || seen[overrideKey] {
+			continue
+		}
+		seen[overrideKey] = true
+		pairs = append(pairs, [2]string{overrideKey, value})
 	}
 	return pairs
 }
 
-// submoduleDriverOverrides empties the command-bearing keys defined by the
-// configuration of each checked-out submodule. A submodule is found at each
-// gitlink in the index (mode 160000) that has a .git entry, the way git
-// descends into them. The overrides this process sets are inherited by the
-// git git itself runs inside a submodule, so emptying the drivers by name
-// works there too once their names are known.
+// driverOverride is the pair that disarms key, one gitDriverPattern lists.
+// A configured hook's command or event turns the whole hook off: an empty
+// command is an error Git still tries to run, not a no-op
+// (GHSA-j4hr-p3xr-v32q). Every other listed key is emptied. The subsection
+// keeps the case Git reported, so hook.Dotted.name.command becomes
+// hook.Dotted.name.enabled and hook..command becomes hook..enabled.
+func driverOverride(key string) (string, string) {
+	lower := strings.ToLower(key)
+	if strings.HasPrefix(lower, "hook.") && (strings.HasSuffix(lower, ".command") || strings.HasSuffix(lower, ".event")) {
+		dot := strings.LastIndex(key, ".")
+		if dot <= 0 {
+			return "", ""
+		}
+		return key[:dot] + ".enabled", "false"
+	}
+	return key, ""
+}
+
+// submoduleDriverOverrides disarms the command-bearing keys defined by the
+// configuration of each checked-out submodule, including a hook defined
+// there (Git 2.54+). A submodule is found at each gitlink in the index
+// (mode 160000) that has a .git entry, the way git descends into them. The
+// overrides this process sets are inherited by the git git itself runs
+// inside a submodule, so emptying the drivers and turning the hooks off by
+// name works there too once their names are known.
 //
 // Listing them runs only `git config` and `git ls-files`, which start no
 // program. A submodule whose configuration cannot be read is skipped: the

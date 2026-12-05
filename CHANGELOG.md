@@ -4,6 +4,43 @@
 
 ## [Unreleased]
 
+### fix(security): a repository's config-based hooks no longer run
+
+Git 2.54 and later runs a hook defined in the repository's own
+`.git/config` (`hook.<name>.command`, on the event `hook.<name>.event`
+names) beside the scripts in the hooks directory. `core.hooksPath` only
+moves that directory, so it does not stop these. A call as ordinary as
+`git status` therefore ran a program the repository named, as the user of
+the server. Same class as
+[GHSA-j4hr-p3xr-v32q](https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-j4hr-p3xr-v32q)
+(mcp-server-git, fixed in 2026.12.5). Confirmed here on Git 2.56.
+
+The listing that already empties filter, merge, diff and Git LFS drivers
+now also lists `hook.*.command` and `hook.*.event` from the scopes the
+repository owns (its `.git/config`, a worktree's `config.worktree`, the
+files they include, and each checked-out submodule). Each such hook is
+turned off with `hook.<name>.enabled=false`. The command is not emptied:
+an empty command is an error Git still tries to run, not a no-op. Hooks
+from the global or system configuration are left alone, unless the
+repository reuses their name, in which case that hook is turned off too.
+The tool catalog does not change.
+
+**Verification:** `TestDriverOverride_TurnsConfiguredHooksOff` ·
+`TestLocalDriverOverrides_TurnsOffTheRepositorysConfiguredHooks` ·
+`TestSubmoduleDriverOverrides_TurnsOffConfiguredHooks` ·
+`TestExecGitCommand_RepositoryConfigHookNeverRuns` (end to end, Git ≥ 2.54,
+with a control that shows the program does run without the hardening).
+
+### docs: catalog cost after `read_file` line numbers
+
+`1f8bffb` numbers the `read_file` text block (`line_numbers`, default true)
+and groups `search_files` hits by path. The `tools` array a client receives
+is 85.418 bytes / 19.351 tokens (o200k) in ultra, 56.808 / 12.825 in agent
+and 52.173 / 11.709 in strict: 754 bytes and 163 tokens more than v4.9.3,
+from the `line_numbers` argument and the two descriptions. Grouping search
+hits saves about 18 % on a 50-hit search. `content` and `content_hash` stay
+raw. The default of `line_numbers` and of `--response-mode` is unchanged.
+
 ## [4.9.3] - 2026-11-30
 
 Three fixes and one performance change, all in the git and read paths. The
