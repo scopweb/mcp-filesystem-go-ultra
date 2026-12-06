@@ -3,9 +3,18 @@ REM ============================================================
 REM  Build script for Windows - MCP Filesystem Ultra (v4+)
 REM  Compiles all production binaries cleanly.
 REM
-REM  IMPORTANT: Run this from the project root.
+REM  Double-click safe: Windows Terminal does not start in this
+REM  folder, so the script anchors itself before any relative path.
+REM  The 'pause' calls are skipped when CI is defined: the Windows
+REM  runners execute this script and a pause would hang the job.
 REM  Requires: Go 1.27.4 or newer
 REM ============================================================
+cd /d "%~dp0"
+if errorlevel 1 (
+    echo [ERROR] Cannot enter the script directory.
+    if not defined CI pause
+    exit /b 1
+)
 
 echo.
 echo ==============================================
@@ -99,9 +108,11 @@ goto end
 :fail
 echo.
 echo [ERROR] Build failed!
+if not defined CI pause
 exit /b 1
 
 :end
 echo.
 echo Done. You can now update your Claude Desktop config to use mcp-proxy.exe
 echo.
+if not defined CI pause

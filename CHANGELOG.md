@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+### fix(build): the Windows scripts anchor themselves and never pause in CI
+
+`build-windows.bat` and `run-tests.bat` now `cd /d "%~dp0"` before touching a
+relative path, so they work when they are double-clicked from another folder
+(Windows Terminal does not start in the script's own directory) and when a
+runner calls them.
+
+The `pause` that keeps the console open is skipped when `CI` is defined: the
+Windows runners execute `build-windows.bat` (`ci.yml` and `release.yml`), and
+an unconditional `pause` waits for a keypress that never comes instead of
+failing the job.
+
 ## [4.9.4] - 2026-12-06
 
 One feature and one security fix, both in the read and git paths. The tool
