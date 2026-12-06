@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [4.9.4] - 2026-12-06
+
+One feature and one security fix, both in the read and git paths. The tool
+catalog grows by 754 bytes and 163 tokens (o200k) in the three profiles:
+`read_file` gains the `line_numbers` argument and the two descriptions of the
+change.
+
 ### fix(security): a repository's config-based hooks no longer run
 
 Git 2.54 and later runs a hook defined in the repository's own
@@ -40,6 +47,31 @@ and 52.173 / 11.709 in strict: 754 bytes and 163 tokens more than v4.9.3,
 from the `line_numbers` argument and the two descriptions. Grouping search
 hits saves about 18 % on a 50-hit search. `content` and `content_hash` stay
 raw. The default of `line_numbers` and of `--response-mode` is unchanged.
+
+### feat(read): the text block carries the line numbers, and the search hits are grouped
+
+`read_file` prefixes every line of the **text block** with its absolute file
+line number, the way `cat -n` does: six columns, then a tab. The number is
+absolute, so a range read starts at its own first line, not at 1.
+
+The body in `structuredContent.content` and the `content_hash` stay raw, so
+the OCC token and the anchors of an `edit_file` do not change. A client that
+copies a line out of the text block has to strip the prefix before using it
+as `old_text` or `new_text`; `line_numbers:false` returns the raw text block.
+The argument is ignored for base64.
+
+`search_files` groups the content hits by path in both channels: the path
+appears once per file and its hits follow under it. Only the explicit
+`output_format:text` repeats the path on every hit. The filename and summary
+rows have no line and stay flat.
+
+The recovery hint for the clients that never read `structuredContent` is
+printed once, on `list_allowed_directories`, instead of on every tool result.
+
+**Verification:** `TestReadFile_TextBlockHasAbsoluteLineNumbers` ·
+`TestSearchFiles_GroupedPathOnce` ·
+`TestResponseModeHintOnceOnAllowedDirectories` ·
+`TestLineCensus_ResponseModesPreserveRows` · `TestSearch_IncludeContextNumbered`.
 
 ## [4.9.3] - 2026-11-30
 
