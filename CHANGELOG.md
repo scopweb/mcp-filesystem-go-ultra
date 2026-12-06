@@ -16,6 +16,12 @@ Windows runners execute `build-windows.bat` (`ci.yml` and `release.yml`), and
 an unconditional `pause` waits for a keypress that never comes instead of
 failing the job.
 
+### fix(bundle): the .mcpb manifest announces the current version
+
+`bundle/manifest.json` still said `4.9.0`, so the Claude Desktop bundle was
+packed as `filesystem-ultra-4.9.0-win32.mcpb` while carrying the v4.9.4
+binary. The manifest now follows `serverVersion`.
+
 ## [4.9.4] - 2026-12-06
 
 One feature and one security fix, both in the read and git paths. The tool
