@@ -72,8 +72,17 @@ func TestCatalogSerializedBudget(t *testing.T) {
 	// 2026-11-24 (v4.9.1): each profile is measured on its own registry, so
 	// the numbers are the ones the client really receives (the strict and
 	// agent catalogs no longer carry the ultra-only descriptions).
-	if len(u) > 84*1024 || len(s) > 51*1024 {
-		t.Fatalf("catalog exceeds byte budget (ultra 84 KiB / strict 51 KiB): ultra=%d strict=%d", len(u), len(s))
+	// 2026-12-07 (issue #31): search_files publishes hidden_breakdown next to
+	// hidden_count, so the client can tell an ignored file from a secret or a
+	// build directory, and the git `rev` parameter documents the blob form
+	// of `show`. The field, its description and the help lines cost
+	// +766 B / +158 tokens (o200k) in ultra and agent, +671 B / +136 in strict
+	// (the git tool is not in strict) — a client cannot read a field it was
+	// never told about. Measured on a real handshake:
+	// ultra 86,229 B, agent 57,619 B, strict 52,859 B.
+	// Ultra cap moves to 85 KiB, strict cap to 52 KiB.
+	if len(u) > 85*1024 || len(s) > 52*1024 {
+		t.Fatalf("catalog exceeds byte budget (ultra 85 KiB / strict 52 KiB): ultra=%d strict=%d", len(u), len(s))
 	}
 }
 

@@ -530,7 +530,7 @@ func (e *UltraFastEngine) performSmartSearchOutcome(ctx context.Context, path, p
 	// log this is the dominant cost.
 	var filesToSearch []string
 	ign := NewIgnoreMatcher()
-	hiddenCount := 0
+	var hidden HiddenBreakdown
 	walkErr := filepath.WalkDir(path, func(currentPath string, d os.DirEntry, err error) error {
 		// Check context in walk callback
 		if ctxErr := ctx.Err(); ctxErr != nil {
@@ -547,8 +547,8 @@ func (e *UltraFastEngine) performSmartSearchOutcome(ctx context.Context, path, p
 			}
 			return nil
 		}
-		if skipWalkDir(d.Name(), currentPath, path, d.IsDir(), ign, noIgnore) {
-			hiddenCount++
+		if skip, reason := skipWalkDirReason(d.Name(), currentPath, path, d.IsDir(), ign, noIgnore); skip {
+			hidden.Add(reason)
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
@@ -724,7 +724,7 @@ func (e *UltraFastEngine) performSmartSearchOutcome(ctx context.Context, path, p
 		if !includeContent {
 			text = fmt.Sprintf("🔍 No filename matches for pattern '%s' in %s (filename-only search — file contents were NOT searched; pass include_content:true to search inside files)\n0 coincidencias en nombres de fichero", pattern, path)
 		}
-		return SearchOutcome{Text: text, Matches: []SearchMatch{}, FilenameOnly: !includeContent, Truncated: walkCapped, HiddenCount: hiddenCount, ExactTotal: exact}, nil
+		return SearchOutcome{Text: text, Matches: []SearchMatch{}, FilenameOnly: !includeContent, Truncated: walkCapped, HiddenCount: hidden.Total(), Hidden: hidden, ExactTotal: exact}, nil
 	}
 
 	var resultBuilder strings.Builder
@@ -773,7 +773,8 @@ func (e *UltraFastEngine) performSmartSearchOutcome(ctx context.Context, path, p
 		Matches:      page,
 		MatchCount:   matchCount,
 		Truncated:    truncated,
-		HiddenCount:  hiddenCount,
+		HiddenCount:  hidden.Total(),
+		Hidden:       hidden,
 		FilenameOnly: !includeContent,
 		Offset:       offset,
 		NextOffset:   next,
@@ -783,7 +784,11 @@ func (e *UltraFastEngine) performSmartSearchOutcome(ctx context.Context, path, p
 }
 
 // performAdvancedTextSearch implements advanced text search with parallelization
-func (e *UltraFastEngine) performAdvancedTextSearch(ctx context.Context, path, pattern string, caseSensitive, wholeWord, includeContext bool, contextLines int, outputFormat string, noIgnore bool, fileTypes []string, includeGroups ...[]string) ([]SearchMatch, int, error) {
+//
+// It returns the breakdown of skipped entries (by reason) alongside the
+// matches, so the caller can publish hidden_count and hidden_breakdown
+// without guessing where the skipped entries came from (issue #31).
+func (e *UltraFastEngine) performAdvancedTextSearch(ctx context.Context, path, pattern string, caseSensitive, wholeWord, includeContext bool, contextLines int, outputFormat string, noIgnore bool, fileTypes []string, includeGroups ...[]string) ([]SearchMatch, HiddenBreakdown, error) {
 	var matchesMu sync.Mutex
 	var matches []SearchMatch
 
@@ -798,7 +803,9 @@ func (e *UltraFastEngine) performAdvancedTextSearch(ctx context.Context, path, p
 	if e.ripgrepAvailable && !e.PolicyEnabled() {
 		rgMatches, rgErr := e.RunRipgrepSearch(ctx, path, pattern, caseSensitive, wholeWord, includeContext, contextLines, noIgnore, fileTypes, includeGroups...)
 		if rgErr == nil {
-			return rgMatches, 0, nil
+			// The ripgrep backend applies its own exclusions, so it cannot
+			// report how many entries it skipped: the breakdown stays empty.
+			return rgMatches, HiddenBreakdown{}, nil
 		}
 		// Fall through to Go-native on error
 		slog.Debug("Ripgrep fallback", "reason", rgErr)
@@ -815,13 +822,13 @@ func (e *UltraFastEngine) performAdvancedTextSearch(ctx context.Context, path, p
 
 	regexPattern, err := e.CompileRegex(searchPattern)
 	if err != nil {
-		return nil, 0, fmt.Errorf("invalid regex pattern: %w", err)
+		return nil, HiddenBreakdown{}, fmt.Errorf("invalid regex pattern: %w", err)
 	}
 
 	// First pass: collect all files to search (WalkDir: no per-entry lstat, v4.5.27)
 	var filesToSearch []string
 	ign := NewIgnoreMatcher()
-	hiddenCount := 0
+	var hidden HiddenBreakdown
 	err = filepath.WalkDir(path, func(currentPath string, d os.DirEntry, err error) error {
 		if err != nil {
 			return nil
@@ -836,8 +843,8 @@ func (e *UltraFastEngine) performAdvancedTextSearch(ctx context.Context, path, p
 		if e.BlockContent(currentPath) {
 			return nil
 		}
-		if skipWalkDir(d.Name(), currentPath, path, d.IsDir(), ign, noIgnore) {
-			hiddenCount++
+		if skip, reason := skipWalkDirReason(d.Name(), currentPath, path, d.IsDir(), ign, noIgnore); skip {
+			hidden.Add(reason)
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
@@ -872,7 +879,7 @@ func (e *UltraFastEngine) performAdvancedTextSearch(ctx context.Context, path, p
 	})
 
 	if err != nil {
-		return nil, hiddenCount, err
+		return nil, hidden, err
 	}
 
 	// Second pass: parallel search using worker pool
@@ -974,7 +981,7 @@ func (e *UltraFastEngine) performAdvancedTextSearch(ctx context.Context, path, p
 
 	wg.Wait()
 
-	return matches, hiddenCount, nil
+	return matches, hidden, nil
 }
 
 // searchSkipDirs are directories that should be skipped during search walks.

@@ -191,18 +191,47 @@ func extraRipgrepIgnoreFiles(start string) []string {
 	return files
 }
 
-func skipWalkDir(name, absPath, walkRoot string, isDir bool, ign *IgnoreMatcher, noIgnore bool) bool {
+// SkipReason explains why a walk skipped an entry.
+//
+// The reasons are published in the search payload (hidden_breakdown) so a
+// client can tell an ignored file from a secret or a build directory. The
+// previous single hidden_count could not: it mixed the three sources, and
+// the docs claimed it was 0 with no_ignore:true — which was never true,
+// because secrets and build directories are skipped in every mode (issue #31).
+type SkipReason string
+
+const (
+	// SkipReasonNone: the entry is not skipped.
+	SkipReasonNone SkipReason = ""
+	// SkipReasonIgnored: matched by .gitignore / .cursorignore / .fsultraignore.
+	SkipReasonIgnored SkipReason = "ignored"
+	// SkipReasonSecret: secret path — never exposed, never searchable.
+	SkipReasonSecret SkipReason = "secret"
+	// SkipReasonBuildDir: hardcoded build/cache directory (node_modules, dist…).
+	SkipReasonBuildDir SkipReason = "build_dir"
+)
+
+// skipWalkDirReason is skipWalkDir plus the reason for the skip.
+func skipWalkDirReason(name, absPath, walkRoot string, isDir bool, ign *IgnoreMatcher, noIgnore bool) (bool, SkipReason) {
 	if absPath == walkRoot {
-		return false
+		return false, SkipReasonNone
 	}
 	if IsSecretPath(absPath) {
-		return true
+		return true, SkipReasonSecret
 	}
 	if isDir && searchSkipDirs[name] {
-		return true
+		return true, SkipReasonBuildDir
 	}
 	if noIgnore || ign == nil {
-		return false
+		return false, SkipReasonNone
 	}
-	return ign.Match(absPath, isDir)
+	if ign.Match(absPath, isDir) {
+		return true, SkipReasonIgnored
+	}
+	return false, SkipReasonNone
+}
+
+func skipWalkDir(name, absPath, walkRoot string, isDir bool, ign *IgnoreMatcher, noIgnore bool) bool {
+	skip, _ := skipWalkDirReason(name, absPath, walkRoot, isDir, ign, noIgnore)
+	return skip
 }

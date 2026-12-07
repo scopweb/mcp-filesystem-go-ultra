@@ -16,11 +16,61 @@ type SearchOutcome struct {
 	MatchCount   int
 	Truncated    bool
 	HiddenCount  int
+	Hidden       HiddenBreakdown
 	FilenameOnly bool
 	Offset       int
 	NextOffset   int
 	TruncReason  string
 	ExactTotal   bool
+}
+
+// HiddenBreakdown counts the entries a search walk skipped, by reason.
+//
+// The search payload used to publish a single hidden_count, documented as
+// "entries skipped by .gitignore/.cursorignore/.fsultraignore (0 when
+// no_ignore:true)". That was not accurate: the count also included secret
+// paths and the hardcoded build/cache directories, and BOTH of those are
+// skipped in every mode — no_ignore:true does not disable them. A client
+// could therefore not tell a trustworthy 0 from a count that only reflected
+// build directories (issue #31).
+//
+// The breakdown answers exactly that question: ignored is the only bucket
+// that no_ignore:true turns off, so a 0 in the other two means the search
+// really did look everywhere it was allowed to look.
+type HiddenBreakdown struct {
+	// Ignored: entries skipped by .gitignore / .cursorignore / .fsultraignore.
+	Ignored int `json:"ignored"`
+	// Secret: entries skipped because they are secret paths.
+	Secret int `json:"secret"`
+	// BuildDir: entries skipped because they are inside a hardcoded build or
+	// cache directory (node_modules, dist, target, bin, obj, …).
+	BuildDir int `json:"build_dir"`
+}
+
+// Total returns the number of skipped entries (the sum of every bucket).
+func (h HiddenBreakdown) Total() int {
+	return h.Ignored + h.Secret + h.BuildDir
+}
+
+// Add records one skipped entry with the given reason.
+func (h *HiddenBreakdown) Add(reason SkipReason) {
+	switch reason {
+	case SkipReasonIgnored:
+		h.Ignored++
+	case SkipReasonSecret:
+		h.Secret++
+	case SkipReasonBuildDir:
+		h.BuildDir++
+	}
+}
+
+// Map renders the breakdown for the structured payload.
+func (h HiddenBreakdown) Map() map[string]any {
+	return map[string]any{
+		"ignored":   h.Ignored,
+		"secret":    h.Secret,
+		"build_dir": h.BuildDir,
+	}
 }
 
 func (e *UltraFastEngine) searchPageSize(requested int) int {
@@ -152,7 +202,8 @@ func (e *UltraFastEngine) advancedSearchOutcomeFromOpts(ctx context.Context, opt
 			Text:        fmt.Sprintf("🔍 No matches found for pattern '%s' in %s\n0 coincidencias en contenido", pattern, path),
 			Matches:     []SearchMatch{},
 			MatchCount:  0,
-			HiddenCount: hidden,
+			HiddenCount: hidden.Total(),
+			Hidden:      hidden,
 			ExactTotal:  true,
 		}, nil
 	}
@@ -163,7 +214,8 @@ func (e *UltraFastEngine) advancedSearchOutcomeFromOpts(ctx context.Context, opt
 		Matches:     page,
 		MatchCount:  totalBeforeCap,
 		Truncated:   truncated,
-		HiddenCount: hidden,
+		HiddenCount: hidden.Total(),
+		Hidden:      hidden,
 		Offset:      offset,
 		NextOffset:  next,
 		TruncReason: reason,

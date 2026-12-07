@@ -273,7 +273,7 @@ func searchStructuredFromOutcome(out core.SearchOutcome, scope map[string]any, e
 	if !out.ExactTotal && truncated {
 		count = len(out.Matches)
 	}
-	m := searchStructured(out.Text, scope, matches, count, truncated, out.HiddenCount)
+	m := searchStructured(out.Text, scope, matches, count, truncated, out.HiddenCount, out.Hidden)
 	if truncated {
 		page := 0
 		if scope != nil {
@@ -344,7 +344,7 @@ func searchSummaryMessage(scope map[string]any, matchCount, shown int, truncated
 	return fmt.Sprintf("%d coincidencias en %s", matchCount, kind)
 }
 
-func searchStructured(text string, scope map[string]any, matches []map[string]any, matchCount int, truncated bool, hiddenCount int) map[string]any {
+func searchStructured(text string, scope map[string]any, matches []map[string]any, matchCount int, truncated bool, hiddenCount int, hidden core.HiddenBreakdown) map[string]any {
 	status := statusOK
 	if truncated {
 		status = statusTruncated
@@ -359,8 +359,13 @@ func searchStructured(text string, scope map[string]any, matches []map[string]an
 		"match_count":  matchCount,
 		"truncated":    truncated,
 		"hidden_count": hiddenCount,
-		"matches":      matches,
-		"message":      searchSummaryMessage(scope, matchCount, len(matches), truncated),
+		// Why entries were skipped, by reason. hidden_count alone cannot say
+		// whether a 0 is trustworthy: ignored is the only bucket that
+		// no_ignore:true turns off, while secret paths and build directories
+		// are skipped in every mode (issue #31).
+		"hidden_breakdown": hidden.Map(),
+		"matches":          matches,
+		"message":          searchSummaryMessage(scope, matchCount, len(matches), truncated),
 	}
 	if scope != nil {
 		m["scope"] = scope
