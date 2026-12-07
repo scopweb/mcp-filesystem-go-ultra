@@ -127,13 +127,16 @@ and descriptions of the tools it never calls cost exactly as much as the ones it
 the measured numbers of the current tree — the exact JSON array of `tools/list` that a client
 receives over a real handshake. The v4.9.4 tag is 85.418 / 19.351 (ultra), 56.808 / 12.825 (agent) and 52.173 / 11.709 (strict);
 `1f8bffb` added `line_numbers` to `read_file` and grouped `search_files` hits by path,
-and `326eaa0` turned the repository's config hooks off without touching a description:
+`326eaa0` turned the repository's config hooks off without touching a description, and issue #31
+adds `hidden_breakdown` to `search_files` and documents the blob form of `git show`
+(+766 B / +158 tokens in ultra and agent, +671 B / +136 in strict — a client cannot
+read a field it was never told about):
 
 | Profile | Tools | Bytes | Tokens (o200k) | Tokens (≈ bytes/4) |
 |---|---|---|---|---|
-| `--profile=ultra` (default) | 35 | 85.418 | 19.351 | 21.355 |
-| `--profile=agent` | 19 | 56.808 | 12.825 | 14.202 |
-| `--profile=strict` | 18 | 52.173 | 11.709 | 13.043 |
+| `--profile=ultra` (default) | 35 | 86.229 | 19.533 | 21.557 |
+| `--profile=agent` | 19 | 57.619 | 13.007 | 14.404 |
+| `--profile=strict` | 18 | 52.859 | 11.853 | 13.214 |
 
 - **Bytes** is the serialized `tools` array of the `tools/list` response.
 - **Tokens (o200k)** is the same array counted with `tiktoken`'s `o200k_base`, the tokenizer the
@@ -151,7 +154,7 @@ with:
 go test ./internal/mcpserver/ -run TestCatalogSerializedBudget -v
 ```
 
-The same test fails when the catalog grows past **84 KiB (ultra)** or **51 KiB (strict)**, so a
+The same test fails when the catalog grows past **85 KiB (ultra)** or **52 KiB (strict)**, so a
 new tool cannot reach the default profile without an explicit decision about this budget.
 
 ---

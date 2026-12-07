@@ -4,6 +4,85 @@
 
 ## [Unreleased]
 
+### fix(git): `git show` of a blob or tree no longer duplicates the object
+
+`git(action:"show", rev:"HEAD:path")` printed the file content twice. The
+handler always fetched a "header" with `git show --no-patch <rev>` and then
+the body with `git show --format= <rev>`. For a commit that is right — the
+header carries the metadata and the message. For a blob or a tree there is no
+commit message: `git show --no-patch HEAD:file.txt` prints the file content
+itself. That content was used as the header, truncated with the commit-message
+label (`[commit message truncated: N lines total ...]`), and the full body was
+then appended. The file appeared twice, the label lied about what was being
+truncated, and the duplication doubled the token cost of every blob read.
+
+The object type is now probed with `git cat-file -t <rev>`. A blob or a tree
+has no header: the body is the answer. A commit, a tag and a rev range keep
+the header — a range is not an object, so the probe fails and the commit flow
+applies, which is correct for a range (it really does have commit messages).
+`--stat` and `--name-only` are meaningless for a tree or a blob and are not
+passed for them.
+
+**Verification:** `TestGitShow_BlobRevDoesNotDuplicateContent` ·
+`TestGitShow_TreeRevDoesNotDuplicateListing` ·
+`TestGitShow_CommitKeepsHeaderAndBody` · `TestGitObjectType`.
+
+### fix(search): `hidden_count` says why entries were skipped
+
+`search_files` published one `hidden_count` and documented it as "entries
+skipped by .gitignore/.cursorignore/.fsultraignore (0 when no_ignore:true)".
+Both halves were wrong. The count also included secret paths and the
+hardcoded build/cache directories, and those two are skipped in every mode —
+`no_ignore:true` only turns off the ignore rules, so the count was never 0 in
+a tree that contains a `.env` or a `node_modules`. A client could not tell a
+trustworthy 0 from a count that only reflected build directories.
+
+The payload now publishes `hidden_breakdown` next to `hidden_count`:
+`{ignored, secret, build_dir}`. `ignored` is the only bucket `no_ignore:true`
+turns off, so a 0 in the other two means the search really did look everywhere
+it was allowed to look. `hidden_count` stays the total of the three.
+
+The ripgrep backend applies its own exclusions and cannot report how many
+entries it skipped: it reports 0 in all three buckets. That is now stated in
+the schema, in `help()` and in `llms.txt` instead of being implied.
+
+The field, its description, the one help line and the `rev` parameter note cost
+**+766 B / +158 tokens (o200k)** in ultra and agent, **+671 B / +136** in strict
+(the `git` tool is not in strict) — measured on a real handshake: ultra
+86.229 B / 19.533 tokens, agent 57.619 B / 13.007, strict 52.859 B / 11.853.
+The catalog budget moves with it: **85 KiB (ultra)** and **52 KiB (strict)**. A
+client cannot read a field it was never told about.
+
+**Verification:** `TestSearchFiles_HiddenBreakdownSplitsReasons` ·
+`TestSearchFiles_HiddenBreakdownNoIgnoreKeepsSecretAndBuildDir` ·
+`TestHiddenBreakdown_TotalAndAdd` · `TestSearchFiles_StructuredHiddenBreakdown`.
+
+### fix(edit): the risk notice measures the change, not the quoted region
+
+The edit risk metric was the SCOPE of the region the edit examined:
+`max(|old_text|, |new_text|) × occurrences`. That is an upper bound on what an
+edit can touch, but it over-weights the region. Replacing 3 lines inside a
+21-line `old_text` reported those 21 lines as changed, so a targeted edit on a
+39-line file was announced as a ~56% "large edit" and carried the "verify with
+read_file" hint, even though the net change was 3 lines. Same class as #21,
+which had already removed the double-counting but kept the region weight.
+
+The metric is now the DIFF between `old_text` and `new_text`: the bytes and
+lines that actually differ, computed with the same LCS engine that already
+feeds `diff_files` and the edit diff. Bytes that do not move are not counted,
+and only the lines that really differ count as the touched region — so the
+scope floors (`medium` needs 10 lines, 10 touched lines or 400 bytes) now mean
+what they say. A full rewrite still measures its whole size, and a net
+insertion still reports more than 100% (the notice clamps the display at 100%).
+
+The `characters_changed` and `change_percentage` fields carry the new
+measurement, and so does the notice text.
+
+**Verification:** `TestMeasureChange_DiffNotScope` ·
+`TestMeasureChange_IdenticalIsFree` · `TestMeasureChange_FullRewriteIsNotUnderstated` ·
+`TestCalculateChangeImpact_SmallEditInsideBigRegion` ·
+`TestCalculateChangeImpact_RealChangeStillNotices`.
+
 ### fix(build): the Windows scripts anchor themselves and never pause in CI
 
 `build-windows.bat` and `run-tests.bat` now `cd /d "%~dp0"` before touching a

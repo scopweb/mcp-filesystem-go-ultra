@@ -168,6 +168,12 @@ Orientation and discovery
     hits inside them is expected, not a missing-file error. The same denylist
     makes `read_file` answer `SECRET_DENIED`; `--allow-secrets` opens that
     read path, never the search path.
+  - `hidden_count` is the total of skipped entries and `hidden_breakdown`
+    splits it by reason: `{ignored, secret, build_dir}`. `ignored` (the
+    gitignore-style rules) is the only bucket `no_ignore:true` turns off —
+    secret paths and build/cache directories are skipped in **every** mode,
+    so `hidden_count` is *not* 0 with `no_ignore:true`. The ripgrep backend
+    applies its own exclusions and reports 0.
 
 Reading
 - `get_file_info` — metadata for one path or a batch.
