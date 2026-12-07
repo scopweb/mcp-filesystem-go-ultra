@@ -199,6 +199,7 @@ git
 - pickaxe is log only: one argv, "-S"+pattern, so a pattern starting with "-" is data. Empty, NUL, newline, and more than 512 bytes are rejected. Not -G. rev, name, and remote that start with "-" stay rejected.
 - pull requires --git-network and is fast-forward only. Divergence does not merge. Fetch and integration are reported separately.
 - stash show/apply/drop/pop take rev as a commit OID, not stash@{n}. drop and pop require force:true.
+- show of a blob or tree rev ("HEAD:path") returns the object content once, with no commit header.
 - review returns a paged file list plus status_hash. Continue with the same hash; a mismatch is STALE_GIT.
 - start_line/end_line select a 1-based line window of the diff/log/show body, applied before max_lines cuts it. The footer states the window and the start_line to continue with, so a cut output is continuable instead of re-read.
 - remote lists effective fetch/push URLs (credentials redacted) without --git-network

@@ -51,7 +51,7 @@ func registerGitTools(reg *toolRegistry) {
 		mcp.WithNumber("start_line", mcp.Description("First output line to show (1-based). diff/log/show: the lines before it are skipped, so a truncated output can be continued with start_line=<last shown + 1>.")),
 		mcp.WithNumber("end_line", mcp.Description("Last output line to show (absolute, inclusive). diff/log/show.")),
 		mcp.WithNumber("limit", mcp.Description("log: max commits to return (default: 10)")),
-		mcp.WithString("rev", mcp.Description("Revision or range (e.g. 'HEAD~3', 'abc123..def456', 'main'). diff/log/show.")),
+		mcp.WithString("rev", mcp.Description("Revision or range (e.g. 'HEAD~3', 'abc123..def456', 'main'). diff/log/show. show: a blob or tree rev ('HEAD:path') returns the object content once, with no commit header.")),
 		mcp.WithString("pickaxe", mcp.Description("log only: git log -S as one argv (\"-S\"+pattern), so a leading '-' is data. Rejects empty, NUL, newline, and more than 512 bytes. Not -G.")),
 		mcp.WithBoolean("staged", mcp.Description("diff: compare index vs HEAD (--cached). Default: false.")),
 		mcp.WithString("message", mcp.Description("commit: message text (required for commit)")),
@@ -751,6 +751,13 @@ func gitLog(ctx context.Context, engine *core.UltraFastEngine, repoRoot string, 
 // (stat / name-only / patch). max_lines applies ONLY to the body: the header
 // is always shown in full (defensively capped at showHeaderMaxLines) so a long
 // commit message can no longer eat the diff budget before the patch starts.
+//
+// A rev can also point at a TREE or a BLOB ("HEAD:path"). Those objects have
+// no commit message, so there is no header to show: `git show --no-patch` on a
+// blob prints the file content itself. Treating that content as the header
+// duplicated the whole body and labelled it "[commit message truncated: ...]".
+// The object type is probed with `git cat-file -t` so the header phase is
+// skipped for trees and blobs (see gitObjectType).
 func gitShow(ctx context.Context, engine *core.UltraFastEngine, repoRoot string, args map[string]interface{}) (*mcp.CallToolResult, error) {
 	rev, _ := args["rev"].(string)
 	if rev == "" {
@@ -773,22 +780,36 @@ func gitShow(ctx context.Context, engine *core.UltraFastEngine, repoRoot string,
 		return errRes, nil
 	}
 
+	// ---- Object type probe: only commits and tags carry a header ----
+	// A rev range ("HEAD~1..HEAD") is not an object and fails the probe, so
+	// it keeps the commit flow — a range really does have commit messages.
+	objType := gitObjectType(ctx, repoRoot, rev)
+	hasHeader := objType != "blob" && objType != "tree"
+
 	// ---- Header: commit metadata + message, never counted against max_lines ----
-	header, herr := execGitCommandCtx(ctx, repoRoot, "git", "show", "--no-patch", rev)
-	if herr != nil {
-		return mcp.NewToolResultError(fmt.Sprintf("git show failed: %v\n%s", herr, header)), nil
+	header := ""
+	if hasHeader {
+		var herr error
+		header, herr = execGitCommandCtx(ctx, repoRoot, "git", "show", "--no-patch", rev)
+		if herr != nil {
+			return mcp.NewToolResultError(fmt.Sprintf("git show failed: %v\n%s", herr, header)), nil
+		}
+		header = truncateHeader(strings.TrimRight(header, "\n"))
 	}
-	header = truncateHeader(strings.TrimRight(header, "\n"))
 
 	// ---- Body: stat / name-only / patch, truncated to max_lines ----
 	// --format= suppresses the commit message so it does not appear twice.
 	cmdArgs := []string{"show", "--no-ext-diff", "--format=", rev}
-	switch out {
-	case "stat":
-		cmdArgs = append(cmdArgs, "--stat")
-	case "name-only":
-		cmdArgs = append(cmdArgs, "--name-only")
-		// "full" → plain patch
+	if hasHeader {
+		// --stat / --name-only describe a commit diff. They are meaningless
+		// for a tree or a blob, where the body IS the object content.
+		switch out {
+		case "stat":
+			cmdArgs = append(cmdArgs, "--stat")
+		case "name-only":
+			cmdArgs = append(cmdArgs, "--name-only")
+			// "full" → plain patch
+		}
 	}
 	if len(paths) > 0 {
 		cmdArgs = append(cmdArgs, "--")
@@ -804,9 +825,35 @@ func gitShow(ctx context.Context, engine *core.UltraFastEngine, repoRoot string,
 	body = strings.TrimLeft(body, "\n")
 
 	if strings.TrimSpace(body) == "" {
-		return mcp.NewToolResultText(header), nil
+		if hasHeader {
+			return mcp.NewToolResultText(header), nil
+		}
+		return mcp.NewToolResultText(""), nil
+	}
+	if !hasHeader {
+		// Tree / blob: the body is the answer. No header, no duplication.
+		return mcp.NewToolResultText(gitOutputWindow(body, args, maxLines)), nil
 	}
 	return mcp.NewToolResultText(header + "\n\n" + gitOutputWindow(body, args, maxLines)), nil
+}
+
+// gitObjectType returns the git object type a rev points at ("blob", "tree",
+// "commit", "tag", ...) or "" when the rev is not a single object — a range
+// ("HEAD~1..HEAD"), an unknown revision, or a repository without objects.
+//
+// It is the only reliable way to tell a commit rev (which has a header) from
+// a tree or blob rev ("HEAD:path", which does not): the presence of ":" in
+// the rev is not enough, because a range can also contain one.
+//
+// The probe is failure-tolerant on purpose. An empty result means "unknown",
+// and the caller keeps the commit flow, which is the safe default for a
+// revision that cannot be resolved.
+func gitObjectType(ctx context.Context, repoRoot, rev string) string {
+	out, err := execGitCommandCtx(ctx, repoRoot, "git", "cat-file", "-t", rev)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(out)
 }
 
 // showHeaderMaxLines caps the commit-message header of `git show` so a
