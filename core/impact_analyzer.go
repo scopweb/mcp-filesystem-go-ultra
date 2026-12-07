@@ -65,17 +65,6 @@ func textLines(s string) int {
 	return n
 }
 
-func linesTouched(oldText, newText string, occurrences int) int {
-	if occurrences < 1 {
-		return 0
-	}
-	n := textLines(oldText)
-	if m := textLines(newText); m > n {
-		n = m
-	}
-	return n * occurrences
-}
-
 func lineCountWord(n int) string {
 	if n == 1 {
 		return "1 line"
@@ -148,9 +137,9 @@ func calculateChangeImpactFromStats(totalLines, contentLen, occurrences int, old
 		RiskFactors: []string{},
 	}
 
-	// Bytes affected by the edit. Honest metric: per occurrence, the
-	// scope of the change is bounded by max(len(oldText), len(newText))
-	// — that is the size of the region this edit intentionally touches.
+	// Bytes affected by the edit. Honest metric: the DIFF between oldText and
+	// newText — the bytes that actually differ — not the size of the region
+	// the edit examined.
 	//
 	// The previous formula used (oldLen + newLen) * occurrences, which
 	// double-counted every byte and produced inflated percentages. For
@@ -160,12 +149,19 @@ func calculateChangeImpactFromStats(totalLines, contentLen, occurrences int, old
 	// counts every shifted byte after an insertion as "changed"), small
 	// targeted edits routinely tripped the CRITICAL threshold and emitted
 	// alarmist warnings that did not reflect the actual edit scope.
+	//
+	// The scope bound (max(|oldText|,|newText|) * occurrences) fixed that
+	// double-counting but kept over-weighting the REGION EXAMINED: replacing
+	// 3 lines inside an 18-line old_text still reported 18 lines as changed,
+	// so a targeted edit on a 39-line file was announced as a ~47% "large
+	// edit" (issue #31). MeasureChange measures the diff instead: bytes that
+	// do not move are not counted, and only the lines that really differ
+	// count as the touched region.
+	touched := 0
 	if impact.Occurrences > 0 {
-		perOccurrence := len(oldText)
-		if len(newText) > perOccurrence {
-			perOccurrence = len(newText)
-		}
-		impact.CharactersChanged = int64(perOccurrence * impact.Occurrences)
+		footprint := MeasureChange(oldText, newText)
+		impact.CharactersChanged = footprint.Bytes * int64(impact.Occurrences)
+		touched = footprint.Lines * impact.Occurrences
 	}
 
 	// Calcular porcentaje del archivo afectado
@@ -178,7 +174,7 @@ func calculateChangeImpactFromStats(totalLines, contentLen, occurrences int, old
 	// enough that a reader should stop. A 4-line file at 100% is not that signal.
 	impact.RiskLevel = "low"
 	impact.IsRisky = false
-	applyPercentageRisk(impact, linesTouched(oldText, newText, impact.Occurrences), thresholds)
+	applyPercentageRisk(impact, touched, thresholds)
 
 	// Validar número de ocurrencias
 	if impact.Occurrences >= thresholds.HighOccurrences {
@@ -386,8 +382,8 @@ func (ci *ChangeImpact) IsSmallFile() bool {
 	return ci.TotalLines < 10 && ci.CharactersChanged < 200
 }
 
-// Visibility threshold for FormatRiskNotice. Edits whose scope is below
-// this percentage of the file are silenced entirely — the backup still
+// Visibility threshold for FormatRiskNotice. Edits whose measured change is
+// below this percentage of the file are silenced entirely — the backup still
 // exists, but routine targeted edits no longer emit any notice.
 const noticeMinPercent = 10.0
 

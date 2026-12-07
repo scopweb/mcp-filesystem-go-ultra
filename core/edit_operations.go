@@ -1564,11 +1564,16 @@ func (e *UltraFastEngine) MultiEdit(ctx context.Context, path string, edits []Mu
 // CRITICAL-RISK warning. Both humans and AI agents reading that warning
 // reflexively triggered emergency rollbacks against perfectly good edits.
 //
-// Honest metric instead: per edit, the bytes intentionally touched are
-// bounded by max(len(oldText), len(newText)). Summing that over all edits
-// gives a true upper bound on the edit's footprint. Edits in multi_edit
-// do not overlap (each operates on the result of the previous), so the
-// sum does not double-count.
+// Honest metric instead: per edit, the bytes that actually differ — the
+// DIFF between oldText and newText, measured with the same LCS engine that
+// feeds RenderDiff. Summing that over all edits gives the real footprint.
+// Edits in multi_edit do not overlap (each operates on the result of the
+// previous), so the sum does not double-count.
+//
+// The scope bound (max(|oldText|,|newText|) per edit) was an upper bound, but
+// it over-weighted the REGION EXAMINED: a 3-line change inside an 18-line
+// old_text was reported as 18 changed lines, so a routine targeted edit on a
+// small file was announced as a ~47% "large edit" (issue #31).
 func calculateMultiEditImpact(originalContent, finalContent string, edits []MultiEditOperation, thresholds RiskThresholds) *ChangeImpact {
 	impact := &ChangeImpact{
 		TotalLines:  len(strings.Split(originalContent, "\n")),
@@ -1580,15 +1585,13 @@ func calculateMultiEditImpact(originalContent, finalContent string, edits []Mult
 		return impact
 	}
 
-	// Honest scope: for each edit, max(len(oldText), len(newText)) is the
-	// bound on the bytes that edit can touch. Sum across the batch.
-	var scope int64
+	// Honest footprint: per edit, the bytes that actually differ.
+	var changed int64
+	touched := 0
 	for _, e := range edits {
-		perEdit := len(e.OldText)
-		if len(e.NewText) > perEdit {
-			perEdit = len(e.NewText)
-		}
-		scope += int64(perEdit)
+		footprint := MeasureChange(e.OldText, e.NewText)
+		changed += footprint.Bytes
+		touched += footprint.Lines
 	}
 
 	// Net length difference is a hard floor on what really changed.
@@ -1603,8 +1606,8 @@ func calculateMultiEditImpact(originalContent, finalContent string, edits []Mult
 
 	// Use the larger of the two so we never under-report a real change
 	// (e.g., when an edit replaces N bytes with N different bytes the
-	// net length difference is zero but the scope is N).
-	impact.CharactersChanged = scope
+	// net length difference is zero but the diff still reports N).
+	impact.CharactersChanged = changed
 	if netDiff > impact.CharactersChanged {
 		impact.CharactersChanged = netDiff
 	}
@@ -1614,13 +1617,10 @@ func calculateMultiEditImpact(originalContent, finalContent string, edits []Mult
 	}
 
 	// Same percentage floors as CalculateChangeImpact. Lines touched is the
-	// sum of each edit's own region; a large file still escalates on TotalLines.
+	// sum of each edit's own changed region; a large file still escalates on
+	// TotalLines.
 	impact.RiskLevel = "low"
 	impact.IsRisky = false
-	touched := 0
-	for _, edit := range edits {
-		touched += linesTouched(edit.OldText, edit.NewText, 1)
-	}
 	applyPercentageRisk(impact, touched, thresholds)
 
 	return impact
