@@ -53,9 +53,27 @@ func diskPrefix(absPath string) string {
 func resolveAbsForResponse(path string) string {
 	abs, err := filepath.Abs(core.NormalizePath(path))
 	if err != nil || abs == "" {
+		abs = path
+	}
+	return responsePath(abs)
+}
+
+// responsePath is the on-disk spelling of an existing path. Missing components
+// keep the caller's spelling. A drive-letter case change is not reported.
+func responsePath(path string) string {
+	shown, _ := core.DiskPath(path)
+	if shown == "" {
 		return path
 	}
-	return abs
+	return shown
+}
+
+func diskPathNote(requested string) string {
+	shown, differs := core.DiskPath(requested)
+	if !differs || shown == "" || shown == requested {
+		return ""
+	}
+	return fmt.Sprintf("path on disk is %s; copy that casing (you passed %s).", shown, requested)
 }
 
 // toolHandler is a shorthand for MCP tool handler functions
@@ -211,13 +229,17 @@ func enforceEditOCC(engine *core.UltraFastEngine, ctx context.Context, path, exp
 }
 
 func formatEditDryRun(path, oldContent, predicted string, replacements int, extra string, args map[string]interface{}) (string, map[string]any) {
+	shown := responsePath(path)
 	currentHash := contentHashBytes([]byte(oldContent))
 	predictedHash := contentHashBytes([]byte(predicted))
-	diff := core.RenderDiff(oldContent, predicted, path, diffFormatArg(args))
-	sc := markSimulated(editStructuredFromContents(path, oldContent, oldContent, replacements, 0, 0, ""), currentHash, predictedHash)
+	diff := core.RenderDiff(oldContent, predicted, shown, diffFormatArg(args))
+	sc := markSimulated(editStructuredFromContents(shown, oldContent, oldContent, replacements, 0, 0, ""), currentHash, predictedHash)
 	var b strings.Builder
 	b.WriteString("DRY RUN — No changes made\n")
-	b.WriteString(fmt.Sprintf("File: %s\n", path))
+	b.WriteString(fmt.Sprintf("File: %s\n", shown))
+	if note := diskPathNote(path); note != "" {
+		b.WriteString(note + "\n")
+	}
 	if extra != "" {
 		b.WriteString(extra)
 		if !strings.HasSuffix(extra, "\n") {
@@ -322,6 +344,7 @@ const unverifiedWriteWarning = "POST-WRITE VERIFICATION FAILED: the atomic write
 // read counts, backup IDs, warnings and the post-edit content_hash from here
 // instead of regex-scraping the text; naive clients still get the text fallback.
 func editStructured(path string, r *core.EditResult) map[string]any {
+	path = responsePath(path)
 	m := map[string]any{
 		"path":          path,
 		"replacements":  r.ReplacementCount,
@@ -368,6 +391,7 @@ func attachMessage(m map[string]any, msg string) map[string]any {
 // the write. verified is always present so clients never have to infer whether
 // the evidence came from an actual read-back.
 func writeStructured(absPath string, bytesWritten int, contentHash string, verified bool) map[string]any {
+	absPath = responsePath(absPath)
 	m := map[string]any{
 		"path":          absPath,
 		"bytes_written": bytesWritten,
@@ -401,6 +425,7 @@ func attachParentBackup(m map[string]any, engine *core.UltraFastEngine, backupID
 // legacy span-based fallback when the DP matrix guard says the file is too
 // large for an exact diff.
 func editStructuredFromContents(path, oldContent, newContent string, replacements, oldSpanLines, newSpanLines int, backupID string) map[string]any {
+	path = responsePath(path)
 	totalLines := core.CountLines(newContent)
 	linesAdded, linesRemoved, exact := core.DiffCounts(oldContent, newContent)
 	if !exact {
@@ -461,9 +486,12 @@ func shortUndo(id string) string {
 }
 
 func shortEditOK(path string, added, removed int, backupID string) string {
-	msg := fmt.Sprintf("OK %s | +%d -%d", path, added, removed)
+	msg := fmt.Sprintf("OK %s | +%d -%d", responsePath(path), added, removed)
 	if backupID != "" {
 		msg += " | UNDO:" + shortUndo(backupID)
+	}
+	if note := diskPathNote(path); note != "" {
+		msg += "\n" + note
 	}
 	return msg
 }

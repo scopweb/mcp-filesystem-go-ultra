@@ -359,13 +359,14 @@ func searchStructured(text string, scope map[string]any, matches []map[string]an
 		"match_count":  matchCount,
 		"truncated":    truncated,
 		"hidden_count": hiddenCount,
-		// Why entries were skipped, by reason. hidden_count alone cannot say
-		// whether a 0 is trustworthy: ignored is the only bucket that
-		// no_ignore:true turns off, while secret paths and build directories
-		// are skipped in every mode (issue #31).
-		"hidden_breakdown": hidden.Map(),
-		"matches":          matches,
-		"message":          searchSummaryMessage(scope, matchCount, len(matches), truncated),
+		"matches":      matches,
+		"message":      searchSummaryMessage(scope, matchCount, len(matches), truncated),
+	}
+	// A {0,0,0} object repeats hidden_count and is not required. The ripgrep
+	// backend always reports zeros, so the common call was paying for an empty
+	// split. Publish the reasons only when a bucket is non-zero (issue #31).
+	if hidden.Total() > 0 {
+		m["hidden_breakdown"] = hidden.Map()
 	}
 	if scope != nil {
 		m["scope"] = scope

@@ -715,7 +715,7 @@ func (e *UltraFastEngine) performIntelligentEdit(content, oldText, newText strin
 		ReplacementCount: 0,
 		MatchConfidence:  "none",
 		LinesAffected:    0,
-	}, fmt.Errorf("no matches found for text: %q", oldText)
+	}, editMissError(content, oldText)
 }
 
 // searchAndReplaceInDirectory performs search and replace in all files in a directory.

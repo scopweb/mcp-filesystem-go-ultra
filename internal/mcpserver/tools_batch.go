@@ -92,6 +92,7 @@ func sanitizeEditsJSON(s string) string {
 // multiEditStructured builds the structured payload for a multi_edit response
 // (new point 3), mirroring editStructured for the single-edit path.
 func multiEditStructured(path string, r *core.MultiEditResult) map[string]any {
+	path = responsePath(path)
 	m := map[string]any{
 		"path":             path,
 		"successful_edits": r.SuccessfulEdits,
@@ -398,7 +399,10 @@ func registerBatchTools(reg *toolRegistry) {
 				return mcp.NewToolResultStructured(attachMessage(markSimulated(multiEditStructured(path, result), currentHash, predictedHash), msg), msg), nil
 			}
 			msg := fmt.Sprintf("DRY RUN — No changes made\nFile: %s\nWould apply: %d edits\nLines affected: %d\ncurrent_hash: %s\npredicted_hash: %s",
-				path, result.SuccessfulEdits, linesNote, currentHash, predictedHash)
+				responsePath(path), result.SuccessfulEdits, linesNote, currentHash, predictedHash)
+			if note := diskPathNote(path); note != "" {
+				msg += "\n" + note
+			}
 			if result.RiskWarning != "" {
 				msg += result.RiskWarning
 			}
@@ -475,7 +479,10 @@ func registerBatchTools(reg *toolRegistry) {
 
 		// Verbose format: single line summary + optional sections
 		var sb strings.Builder
-		sb.WriteString(fmt.Sprintf("M %s | %d/%d edits | +%d -%d | %dL\n", path, result.SuccessfulEdits, result.TotalEdits, result.LinesAdded, result.LinesRemoved, result.TotalLines))
+		sb.WriteString(fmt.Sprintf("M %s | %d/%d edits | +%d -%d | %dL\n", responsePath(path), result.SuccessfulEdits, result.TotalEdits, result.LinesAdded, result.LinesRemoved, result.TotalLines))
+		if note := diskPathNote(path); note != "" {
+			sb.WriteString(note + "\n")
+		}
 		if result.BackupID != "" {
 			sb.WriteString(fmt.Sprintf("✓ UNDO:%s", result.BackupID))
 			// Show parent chain if exists

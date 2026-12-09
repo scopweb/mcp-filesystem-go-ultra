@@ -7,7 +7,7 @@ REM  Double-click safe: Windows Terminal does not start in this
 REM  folder, so the script anchors itself before any relative path.
 REM  The 'pause' calls are skipped when CI is defined: the Windows
 REM  runners execute this script and a pause would hang the job.
-REM  Requires: Go 1.27.4 or newer
+REM  Requires: Go 1.27.5 or newer
 REM ============================================================
 cd /d "%~dp0"
 if errorlevel 1 (

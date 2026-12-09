@@ -1,6 +1,6 @@
 # MCP Filesystem Server Ultra
 
-**v4.9.4** · Go 1.27.4 · MCP 2025-11-25 · stdio · 35 tools ultra / 19 agent / 18 strict
+**v4.9.4** · Go 1.27.5 · MCP 2025-11-25 · stdio · 35 tools ultra / 19 agent / 18 strict
 
 A [Model Context Protocol](https://modelcontextprotocol.io) filesystem server written in Go, designed for **safe file editing by AI agents**: automatic backups with step-through undo, optimistic concurrency to detect external file changes, an accidental-rewrite guard, strict path security, and risk assessment on every mutation. Built for Claude Desktop, Claude Code, and OpenCode, with support for large files, WSL/Windows interoperability, and token-efficient responses.
 
@@ -130,24 +130,25 @@ receives over a real handshake. The v4.9.4 tag is 85.418 / 19.351 (ultra), 56.80
 `326eaa0` turned the repository's config hooks off without touching a description, and issue #31
 adds `hidden_breakdown` to `search_files` and documents the blob form of `git show`
 (+766 B / +158 tokens in ultra and agent, +671 B / +136 in strict — a client cannot
-read a field it was never told about):
+read a field it was never told about). That handshake was 86.229 / 57.619 / 52.859 bytes.
+A Linux binary of the same commit measured 45 B / 45 B / 15 B lower and was not reproduced
+on the Windows `tools/list`, so those figures were not rewritten. This tree adds 34 B on
+every profile for the clause that omits `hidden_breakdown` when every bucket is 0.
+The table is that handshake:
 
 | Profile | Tools | Bytes | Tokens (o200k) | Tokens (≈ bytes/4) |
 |---|---|---|---|---|
-| `--profile=ultra` (default) | 35 | 86.229 | 19.533 | 21.557 |
-| `--profile=agent` | 19 | 57.619 | 13.007 | 14.404 |
-| `--profile=strict` | 18 | 52.859 | 11.853 | 13.214 |
+| `--profile=ultra` (default) | 35 | 86.263 | — | 21.565 |
+| `--profile=agent` | 19 | 57.653 | — | 14.413 |
+| `--profile=strict` | 18 | 52.893 | — | 13.223 |
 
 - **Bytes** is the serialized `tools` array of the `tools/list` response.
 - **Tokens (o200k)** is the same array counted with `tiktoken`'s `o200k_base`, the tokenizer the
-  weekly report uses, so the numbers are comparable with the ones published by other MCP servers.
+  weekly report uses. It was not re-counted on this handshake (no tiktoken here), so the column is blank. The previous count, 19.533 / 13.007 / 11.853, belongs to the 86.229 B array, not to this one. Recount before comparing with the weekly report.
 - **Tokens (≈ bytes/4)** is the estimate the proxy and the research baseline use; it is an
   estimate, not a measurement, and it over-counts by about 10 % against `o200k`.
 
-The budget test measures the same catalog from the registry, where the JSON is a little larger
-than the wire form, because the registry keeps a few fields that the wire form drops. The test
-log prints the current registry sizes.
-That test is the guardrail; the table above is what the client receives. Reproduce the guardrail
+The budget test marshals the same tools `tools/list` returns. On this tree that marshal and the handshake array are the same size: both use `Tool.MarshalJSON`. The test log prints the current sizes. That test is the guardrail; the table above is what the client receives. Reproduce the guardrail
 with:
 
 ```bash
@@ -173,7 +174,7 @@ build-windows.bat        # default
 build-windows.sh         # Linux/macOS
 ```
 
-Requires Go 1.27.4+. No CGO. Tested on Windows 11 and Ubuntu 22.04 (WSL2).
+Requires Go 1.27.5+. No CGO. Tested on Windows 11 and Ubuntu 22.04 (WSL2).
 
 From a checkout, install the executable package, not the module root (the root has no `main`):
 

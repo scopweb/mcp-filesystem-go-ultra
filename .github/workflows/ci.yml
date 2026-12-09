@@ -14,8 +14,9 @@ on:
     branches: [ main ]
 
 env:
-  # Go 1.27.4: required by go.mod; includes the GO-2026-6859 (net/http) fix.
-  GO_VERSION: '1.27.4'
+  # Go 1.27.5: required by go.mod. Includes the 1.27.4 net/http fix
+  # (GO-2026-6859) and the 1.27.5 fixes in encoding/json, mime and net/http.
+  GO_VERSION: '1.27.5'
 
 jobs:
   # ============================================================

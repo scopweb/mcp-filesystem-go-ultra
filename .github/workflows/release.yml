@@ -20,7 +20,8 @@ on:
       - 'v*'
 
 env:
-  GO_VERSION: '1.27.4'
+  # Go 1.27.5: required by go.mod. Security fixes in encoding/json, mime and net/http.
+  GO_VERSION: '1.27.5'
 
 jobs:
   # ============================================================

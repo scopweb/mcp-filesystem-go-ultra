@@ -81,6 +81,10 @@ func TestCatalogSerializedBudget(t *testing.T) {
 	// never told about. Measured on a real handshake:
 	// ultra 86,229 B, agent 57,619 B, strict 52,859 B.
 	// Ultra cap moves to 85 KiB, strict cap to 52 KiB.
+	// 2026-12-09: the schema says hidden_breakdown is omitted when every
+	// bucket is 0 (+34 B on every profile). Handshake of this tree, same
+	// marshal as tools/list: ultra 86,263 B, agent 57,653 B, strict 52,893 B.
+	// mcp-go v1.8.0 did not move the catalog. The cap is unchanged.
 	if len(u) > 85*1024 || len(s) > 52*1024 {
 		t.Fatalf("catalog exceeds byte budget (ultra 85 KiB / strict 52 KiB): ultra=%d strict=%d", len(u), len(s))
 	}

@@ -4,6 +4,58 @@
 
 ## [Unreleased]
 
+### fix(edit): tell the model when a quote missed for a known reason, and return the on-disk path spelling
+
+Two model mistakes were silent or generic.
+
+A wrong-case path on Windows still edits the right file. The response used to echo the path the model passed, so the next call copied `estats.razor` instead of `Estats.razor` and Razor/MSBuild failed later. `read_file`, `write_file`, `edit_file`, `multi_edit` and `apply_patch` now return the directory-entry spelling in `path`. When a component name differs, the text adds `path on disk is ...; copy that casing`. A drive-letter change (`C:` vs `c:`) is not reported: in two days of proxy logs every case variant was only that. The edit is not rejected.
+
+`no matches found` now adds a specific hint when the file contains the corrected quote: a `read_file` line-number prefix (6-wide + tab), or escaped quotes (`\"`) whose unescaped form is in the file. The edit is not applied for the model. The proxy's recent misses were escaped quotes, not line numbers; both hints stay because both are real.
+
+**Verification:** `TestDiskPath_FixesComponentCase` · `TestDiskPath_DriveLetterIsNotANameDifference` · `TestEditMissHint_LineNumberPrefix` · `TestEditMissHint_EscapedQuotes` · `TestEditMissHint_NoFalsePositive`.
+
+### fix(search): omit `hidden_breakdown` when every bucket is 0
+
+`search_files` published `hidden_breakdown` on every response, including
+`{ignored:0, secret:0, build_dir:0}`. That object is not in `required`, and with
+`hidden_count:0` it repeats the total. The ripgrep backend always reports zeros,
+so the common call paid 58 B / 17 tokens for an empty split.
+
+The field is now omitted when all three buckets are 0. A non-zero bucket still
+publishes `{ignored, secret, build_dir}`. `hidden_count` stays on every response.
+The schema, `help()` and `llms.txt` say the field is omitted in that case.
+
+**Verification:** `TestSearchStructured_OmitsZeroHiddenBreakdown` ·
+`TestSearchStructured_PublishesNonZeroHiddenBreakdown` ·
+`TestSearchFiles_StructuredOmitsZeroHiddenBreakdown` ·
+`TestSearchFiles_StructuredHiddenBreakdown`.
+
+### chore: require Go 1.27.5
+
+`go.mod`, CI (`ci.yml` / `release.yml`), the README, `AGENTS.md`, `CLAUDE.md`
+and `build-windows.bat` now require **1.27.5+**. Go 1.27.5 (8 Dec 2026) includes
+security fixes to `encoding/json`, `encoding/json/v2`, `mime`, `mime/multipart`
+and `net/http`. Ultra uses `net/http` in the GitLab client and `cmd/dashboard`;
+the stdio server is not an HTTP server. The pin does not change the catalog.
+
+### chore: mark3labs/mcp-go v1.8.0
+
+`go.mod` moves from v1.6.0 to v1.8.0. Hygiene only: malformed params return
+Invalid Params, `completion/complete` enforces the 100-value limit, and
+structured results keep their precision. No call-site change. A 9 Dec review
+compiled this tree against v1.8.0 and measured an identical catalog.
+
+### docs: the published catalog matches the Windows handshake
+
+The 9 Dec review measured a Linux binary of `45cadd4` at 86.184 / 19.509 (ultra)
+against a README of 86.229 / 19.533. A Windows `tools/list` of that same tree
+— `HandleMessage`, then `encoding/json`, the marshal stdio uses — matches the
+README exactly: 86.229, 57.619 and 52.859 bytes. The Linux figure was not
+reproduced here, so the published table was not the one to rewrite. The
+omission clause then added 34 B on every profile. `mcp-go` v1.8.0 did not move
+the catalog. Handshake of this tree: ultra 86.263 B, agent 57.653 B, strict
+52.893 B. o200k was not re-counted.
+
 ### fix(git): `git show` of a blob or tree no longer duplicates the object
 
 `git(action:"show", rev:"HEAD:path")` printed the file content twice. The

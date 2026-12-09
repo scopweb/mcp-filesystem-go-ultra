@@ -113,6 +113,7 @@ write_file
 edit_file
 - Purpose: Modify existing files with backup, OCC, risk checks, and diffs
 - Key params: path, old_text, new_text, mode, pattern, replacement, occurrence, expected_hash
+- The response path is the on-disk spelling. If it differs from the path you passed, copy the response path. A no-match error names a read_file line-number prefix or escaped quotes when that is why the quote missed.
 
 multi_edit
 - Purpose: Apply multiple exact replacements to one file atomically
@@ -125,7 +126,7 @@ list_directory
 search_files
 - Purpose: Search by filename or content. Honors .gitignore by default (no_ignore=false). truncated + hidden_count in structured output.
 - Key params: path, pattern, file_types, include, include_content, include_context, case_sensitive, count_only, max_results, no_ignore
-- hidden_count is the total of skipped entries; hidden_breakdown splits it by reason {ignored, secret, build_dir}. Only ignored is turned off by no_ignore:true.
+- hidden_count is the total of skipped entries; hidden_breakdown splits it by reason {ignored, secret, build_dir} and is omitted when every bucket is 0. Only ignored is turned off by no_ignore:true.
 - include: comma-separated globs (*.go, *.ts) or brace alternatives ({A.cs,B.cs}, {Test,ObservacionesPedido}/*.razor, *.{go,razor}). Commas inside {} are alternatives, not separators. * does not cross /. ** matches any depth. A pattern with / is relative to path. Invalid globs, unbalanced braces, empty alternatives, and more than 64 expansions return VALIDATION (retryable false), not an empty search. file_types does not expand braces; if both are set, their intersection applies in names, content and count modes before pagination.
 - include_content omitted searches content, unless pattern is a filename glob (* ? [) and not a regex. .* only as an extension suffix (Reports.*) stays filename-only; preview.*range does not. Non-glob metacharacters (\ | + ( ) { } ^ $) search content. A non-empty include searches content. Explicit false searches names only, even if include is set or the pattern looks like a regex. Empty results name the scope: "0 coincidencias en contenido" or "0 coincidencias en nombres de fichero". A names-only zero is not proof the text is absent. A path that is a file, or contentIntent (context_lines, output_format), still forces content search. There is no mode parameter. A valid include with no hits is still an empty search, not an error.
 - structured message is a short summary. Hits live in matches. The text content block keeps the listing for text-only clients.

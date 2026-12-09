@@ -12,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/mcp/filesystem-ultra/core"
 )
 
 // writeHiddenFixture creates a file (and its parent dirs) inside dir.
@@ -75,5 +77,47 @@ func TestSearchFiles_StructuredHiddenBreakdown(t *testing.T) {
 	hiddenCount, _ := payload["hidden_count"].(int)
 	if hiddenCount != ignored+secret+buildDir {
 		t.Errorf("hidden_count %d != breakdown total %d", hiddenCount, ignored+secret+buildDir)
+	}
+}
+
+func TestSearchStructured_OmitsZeroHiddenBreakdown(t *testing.T) {
+	got := searchStructured("text", map[string]any{"path": "x"}, nil, 0, false, 0, core.HiddenBreakdown{})
+	if _, ok := got["hidden_breakdown"]; ok {
+		t.Fatalf("zero breakdown must be omitted, got %#v", got["hidden_breakdown"])
+	}
+	if got["hidden_count"] != 0 {
+		t.Fatalf("hidden_count = %v, want 0", got["hidden_count"])
+	}
+}
+
+func TestSearchStructured_PublishesNonZeroHiddenBreakdown(t *testing.T) {
+	got := searchStructured("text", nil, nil, 0, false, 1, core.HiddenBreakdown{Ignored: 1})
+	raw, ok := got["hidden_breakdown"].(map[string]any)
+	if !ok {
+		t.Fatal("non-zero breakdown must be published")
+	}
+	if raw["ignored"] != 1 || raw["secret"] != 0 || raw["build_dir"] != 0 {
+		t.Fatalf("breakdown = %#v", raw)
+	}
+}
+
+func TestSearchFiles_StructuredOmitsZeroHiddenBreakdown(t *testing.T) {
+	dir := t.TempDir()
+	writeHiddenFixture(t, dir, "visible-needle.txt", "needle\n")
+
+	reg := buildEditRegistry(t, dir, false)
+	registerSearchTools(reg)
+	res := callToolSweep(t, reg, "search_files", map[string]any{
+		"path":            dir,
+		"pattern":         "visible-needle.txt",
+		"include_content": false,
+		"no_ignore":       true,
+	})
+	payload := structuredPayload(t, res)
+	if _, ok := payload["hidden_breakdown"]; ok {
+		t.Fatalf("zero breakdown must be omitted: %+v", payload["hidden_breakdown"])
+	}
+	if payload["hidden_count"] != 0 {
+		t.Fatalf("hidden_count = %v, want 0", payload["hidden_count"])
 	}
 }

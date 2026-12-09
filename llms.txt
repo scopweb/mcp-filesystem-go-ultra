@@ -173,7 +173,8 @@ Orientation and discovery
     gitignore-style rules) is the only bucket `no_ignore:true` turns off —
     secret paths and build/cache directories are skipped in **every** mode,
     so `hidden_count` is *not* 0 with `no_ignore:true`. The ripgrep backend
-    applies its own exclusions and reports 0.
+    applies its own exclusions and reports 0. The object is omitted when all
+    three buckets are 0.
 
 Reading
 - `get_file_info` — metadata for one path or a batch.

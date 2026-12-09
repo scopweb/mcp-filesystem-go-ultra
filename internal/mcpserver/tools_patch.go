@@ -256,9 +256,13 @@ func handleApplyPatch(engine *core.UltraFastEngine) toolHandler {
 		added, removed, _ := core.DiffCounts(string(oldRaw), newContent)
 		preview := core.RenderDiff(string(oldRaw), newContent, filepath.Base(path), "stat")
 		if dryRun {
-			msg := fmt.Sprintf("DRY_RUN %s | %s | +%d -%d", path, preview, added, removed)
+			shown := responsePath(path)
+			msg := fmt.Sprintf("DRY_RUN %s | %s | +%d -%d", shown, preview, added, removed)
+			if note := diskPathNote(path); note != "" {
+				msg += "\n" + note
+			}
 			sc := markSimulated(map[string]any{
-				"path": path, "lines_added": added, "lines_removed": removed, "message": msg,
+				"path": shown, "lines_added": added, "lines_removed": removed, "message": msg,
 			}, actualHash, contentHashBytes([]byte(newContent)))
 			return mcp.NewToolResultStructured(sc, msg), nil
 		}
@@ -275,12 +279,16 @@ func handleApplyPatch(engine *core.UltraFastEngine) toolHandler {
 		if verified {
 			core.RecordWriteHash(path, hash)
 		}
-		msg := fmt.Sprintf("PATCHED %s | +%d -%d", path, added, removed)
+		shown := responsePath(path)
+		msg := fmt.Sprintf("PATCHED %s | +%d -%d", shown, added, removed)
 		if backupID != "" {
 			msg += " | UNDO:" + backupID
 		}
+		if note := diskPathNote(path); note != "" {
+			msg += "\n" + note
+		}
 		sc := markApplied(map[string]any{
-			"path": path, "lines_added": added, "lines_removed": removed, "message": msg,
+			"path": shown, "lines_added": added, "lines_removed": removed, "message": msg,
 		})
 		if hash != "" {
 			sc["content_hash"] = hash
