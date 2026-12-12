@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### fix(analyze): a C# lexer replaces the regex path for symbols
+
+`analyze_code symbols` read C# with two regexes plus a brace scanner. A method whose return type is generic with commas (`Task<Results<Ok<CatalogItem>, NotFound>>`) matched nothing, a constructor was invisible, an interpolated string aborted the range scan, and `context_pack` inherited all of it through `regex-brace`. The C# path now runs a single-pass lexer: it blanks comments, strings, character literals, raw strings and interpolation holes, then reads declarations from the braces and semicolons that are left. Types, methods, constructors and properties come back with an exact `start_line`/`end_line`, and `parser` is `cs-lexer`. The list is longer than before, because properties and constructors were never reported.
+
+A file the lexer cannot read safely — an unterminated literal, or delimiters that do not balance — keeps the regex path and its `unavailable` ranges, so no range is invented. A Razor `@code` block is scanned as the class body it is, so its members no longer need an enclosing type in the source.
+
+**Verification:** `TestCSharpLexer_GenericReturnConstructorAndProperties` · `TestCSharpLexer_InterpolatedHoleWithNestedQuotes` · `TestCSharpLexer_SkipsIndexerOperatorAndField` · `TestCSharpLexer_StartLineIgnoresAttributesAndDocComment` · `TestCSharpLexer_FallsBackWhenTheFileCannotBeRead` · `TestCSharpLexer_RazorCodeBlockMembers` · `TestSymbolRanges_CSharpExactAndRazor`.
+
 ### fix(path): an 8.3 short name no longer stops the on-disk spelling walk
 
 `DiskPath` lists a directory to learn the spelling of each component, and `os.ReadDir` reports long names only. A Windows 8.3 alias (`RUNNER~1`, `PROGRA~1`) matched nothing, so the walk treated that component as missing and every later component kept the caller's spelling. The GitHub windows runner's temp path is `C:\Users\RUNNER~1\AppData\Local\Temp`, so `TestDiskPath_FixesComponentCase` failed on CI and passed on a machine whose temp path has no alias. A component that exists but is not listed is now resolved with `GetLongPathNameW`; a component that does not exist still keeps the caller's spelling, and a symlink is still left to the canonical resolver.

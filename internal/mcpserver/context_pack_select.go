@@ -56,6 +56,7 @@ const (
 const (
 	packSourceGoAST      = "go-ast"
 	packSourceRegexBrace = "regex-brace"
+	packSourceCsLexer    = "cs-lexer"
 	packSourceRegex      = "regex"
 	packSourceWindow     = "window"
 	packSourceMerged     = "merged"
@@ -487,6 +488,8 @@ func packFragmentFromSymbol(c *packCandidate, s core.AnalyzeFinding, prio int, l
 		f.RangeSource = packSourceGoAST
 	case "regex-brace":
 		f.RangeSource = packSourceRegexBrace
+	case "cs-lexer":
+		f.RangeSource = packSourceCsLexer
 	case "regex":
 		f.RangeSource = packSourceRegex
 	default:

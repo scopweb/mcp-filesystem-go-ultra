@@ -93,8 +93,7 @@ func scanTextSymbols(res *AnalyzeResult, path, content, lang, query, hash string
 		addRegexSymbols(res, path, content, "class", jsClassRe, 1, query, lang, hash)
 		addRegexSymbols(res, path, content, "func", jsArrowRe, 1, query, lang, hash)
 	case "cs":
-		addRegexSymbols(res, path, content, "type", csTypeRe, 2, query, lang, hash)
-		addRegexSymbols(res, path, content, "method", csMethRe, 2, query, lang, hash)
+		scanCSharpBlock(res, path, content, query, hash, false)
 	case "razor":
 		scanRazorSymbols(res, path, content, query, hash)
 	case "sql":
@@ -105,7 +104,7 @@ func scanTextSymbols(res *AnalyzeResult, path, content, lang, query, hash string
 func scanRazorSymbols(res *AnalyzeResult, path, content, query, hash string) {
 	for _, block := range razorCodeBlocks(content) {
 		before := len(res.Findings)
-		scanTextSymbols(res, path, block.text, "cs", query, hash)
+		scanCSharpBlock(res, path, block.text, query, hash, true)
 		offset := lineNumberAt(content, block.start) - 1
 		for i := before; i < len(res.Findings); i++ {
 			f := &res.Findings[i]
@@ -120,6 +119,17 @@ func scanRazorSymbols(res *AnalyzeResult, path, content, query, hash string) {
 			}
 		}
 	}
+}
+
+// scanCSharpBlock scans C# with the lexer and keeps the regex path when the
+// lexer cannot read the text safely, so an unreadable file still answers with
+// unavailable ranges instead of nothing.
+func scanCSharpBlock(res *AnalyzeResult, path, content, query, hash string, implicitType bool) {
+	if scanCSharpSymbols(res, path, content, query, hash, implicitType) {
+		return
+	}
+	addRegexSymbols(res, path, content, "type", csTypeRe, 2, query, "cs", hash)
+	addRegexSymbols(res, path, content, "method", csMethRe, 2, query, "cs", hash)
 }
 
 func addRegexSymbols(res *AnalyzeResult, path, content, kind string, re *regexp.Regexp, nameGroup int, query, lang, hash string) {

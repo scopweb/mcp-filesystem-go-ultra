@@ -14,7 +14,7 @@ func registerAnalyzeTools(reg *toolRegistry) {
 	tool := mcp.NewTool("analyze_code",
 		mcp.WithTitleAnnotation("Analyze Code"),
 		mcp.WithRawOutputSchema(analyzeCodeOutputSchema),
-		mcp.WithDescription("analyze_code — Read-only code analysis (symbols, lint, local sec, impact). symbols: Go via AST (exact ranges); C#/JS/Razor via regex plus brace matching (exact or unavailable, never a guessed range). SQL is name + line only. "+
+		mcp.WithDescription("analyze_code — Read-only code analysis (symbols, lint, local sec, impact). symbols: Go via AST (exact ranges); C# and Razor @code blocks via a lexer (exact ranges, properties included); JS/TS via regex plus brace matching (exact or unavailable, never a guessed range). SQL is name + line only. "+
 			"For editing use apply_patch/edit_file. For understanding code use analyze_code. Do not use git grep or bash. "+
 			"Ultra profile only. Related: search_files, read_file, help."),
 		mcp.WithReadOnlyHintAnnotation(true),

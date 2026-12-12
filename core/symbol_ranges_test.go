@@ -26,7 +26,7 @@ func TestSymbolRanges_GoExact(t *testing.T) {
 	}
 }
 
-func TestSymbolRanges_CSharpExactUnavailableAndRazor(t *testing.T) {
+func TestSymbolRanges_CSharpExactAndRazor(t *testing.T) {
 	dir := t.TempDir()
 	cs := filepath.Join(dir, "Pda.cs")
 	body := "namespace N;\npublic class PdaController {\n    public void Escriu() {\n        var x = 1;\n    }\n    public void Interpolated() {\n        var s = $\"a{b}c\";\n    }\n    public int One() => 1;\n}\n"
@@ -42,14 +42,16 @@ func TestSymbolRanges_CSharpExactUnavailableAndRazor(t *testing.T) {
 	if escriu.RangeStatus != symbolRangeExact || escriu.StartLine != 3 || escriu.EndLine != 5 || escriu.Container != "PdaController" {
 		t.Fatalf("Escriu %+v", escriu)
 	}
-	if byName["Interpolated"].RangeStatus != symbolRangeUnavailable || byName["Interpolated"].EndLine != 0 {
-		t.Fatalf("Interpolated %+v", byName["Interpolated"])
+	// An interpolated string used to abort the range scan. The lexer blanks the
+	// whole literal, holes included, so the range is exact.
+	if got := byName["Interpolated"]; got.RangeStatus != symbolRangeExact || got.StartLine != 6 || got.EndLine != 8 {
+		t.Fatalf("Interpolated %+v", got)
 	}
 	if byName["One"].RangeStatus != symbolRangeExact || byName["One"].EndLine != 9 {
 		t.Fatalf("One %+v", byName["One"])
 	}
-	if byName["PdaController"].RangeStatus != symbolRangeUnavailable {
-		t.Fatalf("class containing an interpolated string must not claim an exact range: %+v", byName["PdaController"])
+	if got := byName["PdaController"]; got.RangeStatus != symbolRangeExact || got.StartLine != 2 || got.EndLine != 10 {
+		t.Fatalf("PdaController %+v", got)
 	}
 	plain := filepath.Join(dir, "Plain.cs")
 	if err := os.WriteFile(plain, []byte("public class Plain {\n    public void M() {\n        var x = 1;\n    }\n}\n"), 0644); err != nil {
