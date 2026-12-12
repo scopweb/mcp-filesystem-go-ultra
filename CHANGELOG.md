@@ -10,6 +10,12 @@
 
 **Verification:** `TestDiskPath_ResolvesShortNameComponent` · `TestDiskPath_ShortNameAncestorKeepsMissingLeaf` · the whole `TestDiskPath` set with `TMP` pointing at an 8.3 alias, which fails without this change.
 
+### fix(ci): the embedded ripgrep download works on a runner without unzip
+
+`embed/ripgrep/download.sh` called `unzip`, which is not in the GitHub windows-latest image: `download.sh: line 53: unzip: command not found`, exit 127, and `Build (windows-latest)` failed before compiling anything. The tar on that runner's PATH is GNU tar, which cannot read zip, so the zip step now tries `unzip`, then `Expand-Archive` through `pwsh`/`powershell`, then `tar`, and fails when no extractor produced `rg.exe`. `release.yml` runs the same script for both Windows architectures, so a release failed the same way.
+
+**Verification:** `bash embed/ripgrep/download.sh` on a machine without `unzip` produces `rg-windows-amd64.exe` · `bash -n` on the script.
+
 ### fix(read): number the text block as `N line`, not cat -n
 
 The `read_file` text block still numbers lines by default. The prefix is now the line number and one space, not a 6-wide field and a tab. On the measured Go sample that is about 17 % fewer tokens than `cat -n`, and the numbers stay so a later edit can name a line. `structuredContent.content` and `content_hash` are unchanged. The miss hint strips both this prefix and the old 6-wide + tab form.

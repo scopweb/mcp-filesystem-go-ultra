@@ -24,6 +24,43 @@ DEST_DIR="$(dirname "$0")"
 #   - x86_64   -> x86_64-unknown-linux-musl
 #   - aarch64  -> aarch64-unknown-linux-gnu  (no musl build for arm64)
 # So we pass the target-triple suffix per (os, arch) pair.
+
+# extract_zip unpacks a .zip into dest and fails when no extractor produced the
+# file the caller needs. unzip is not in the GitHub windows-latest image and
+# the tar that Git Bash puts on PATH is GNU tar, which cannot read zip, so
+# Expand-Archive is the extractor that actually exists on a Windows runner.
+extract_zip() {
+    local archive="$1" dest="$2" want="$3"
+    mkdir -p "$dest"
+
+    if command -v unzip >/dev/null 2>&1 && unzip -o -q "$archive" -d "$dest" 2>/dev/null && zip_holds "$dest" "$want"; then
+        return 0
+    fi
+
+    local ps=""
+    if command -v pwsh >/dev/null 2>&1; then
+        ps=pwsh
+    elif command -v powershell >/dev/null 2>&1; then
+        ps=powershell
+    fi
+    if [ -n "$ps" ] && RG_ZIP="$archive" RG_DEST="$dest" "$ps" -NoProfile -NonInteractive -Command 'Expand-Archive -LiteralPath $env:RG_ZIP -DestinationPath $env:RG_DEST -Force' >/dev/null 2>&1 && zip_holds "$dest" "$want"; then
+        return 0
+    fi
+
+    if tar -xf "$archive" -C "$dest" 2>/dev/null && zip_holds "$dest" "$want"; then
+        return 0
+    fi
+
+    echo "ERROR: could not extract ${archive} (tried unzip, Expand-Archive and tar)" >&2
+    return 1
+}
+
+# zip_holds reports whether dest already contains the file the caller needs, so
+# a partial extraction cannot pass for a successful one.
+zip_holds() {
+    [ -n "$(find "$1" -type f -name "$2" 2>/dev/null | head -n 1)" ]
+}
+
 download_one() {
     local goos="$1"            # windows | linux | darwin
     local goarch="$2"          # amd64 | arm64
@@ -49,10 +86,14 @@ download_one() {
         zip)
             # Windows zip layout: ripgrep-VER-x86_64-pc-windows-msvc/rg.exe
             local extract_dir="${DEST_DIR}/.rg-extract-${goos}-${goarch}"
-            mkdir -p "$extract_dir"
-            unzip -o -q "$tmp" -d "$extract_dir"
+            rm -rf "$extract_dir"
+            extract_zip "$tmp" "$extract_dir" "rg.exe" || exit 1
             find "$extract_dir" -type f -name "rg.exe" -exec mv -f {} "${DEST_DIR}/${out_name}" \;
             rm -rf "$extract_dir" "$tmp"
+            if [ ! -f "${DEST_DIR}/${out_name}" ]; then
+                echo "ERROR: ${out_name} was not produced from ${base}.${rg_ext}" >&2
+                exit 1
+            fi
             ;;
         tar.gz)
             # Linux/Darwin tarball layout: ripgrep-VER-.../rg
