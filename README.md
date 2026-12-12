@@ -6,6 +6,8 @@ A [Model Context Protocol](https://modelcontextprotocol.io) filesystem server wr
 
 Legacy aliases (`read_text_file`, `View`, `Edit`, etc.) and the `fs` super-tool are disabled. The binary default stays `--profile=ultra` (35 tools) so a command without `--profile` does not drop tools. Recommended when the agent needs git: `--profile=agent` (the 18-tool core plus `git`). `--profile=strict` is that core without `git` (includes `backup` and `security_policy`; no `analyze_code`, no `context_pack`, no `github_issues`, no `gitlab_issues`).
 
+`read_file` numbers the text block by default. The prefix is the absolute line number and one space (`40 line`), not `cat -n`. `structuredContent.content` stays raw; strip the prefix before `edit_file`. `old_string`/`new_string` are aliases of `old_text`/`new_text`. CamelCase `oldString`/`newString` is rejected.
+
 Transport is **stdio only**, using the MCP **2025-11-25** lifecycle (`initialize`, with optional client Roots). Protocol revision **2026-07-28 is not yet qualified for this application**. The SDK has modern protocol primitives, but upgrading it alone does not establish application compatibility. CLI allowlists (`--allowed-paths` or positional directories) remain the recommended deployment configuration and work without client Roots. Dual-era stdio support requires separate lifecycle, error-code and message-limit tests before it can be advertised; HTTP transport is a separate concern.
 
 ## Compared with the reference server
@@ -123,9 +125,9 @@ The file itself is never sent.
 ### Catalog cost
 
 The catalog is paid in **every session**: the client asks for `tools/list` once, and the schemas
-and descriptions of the tools it never calls cost exactly as much as the ones it does. These are
-the measured numbers of the current tree — the exact JSON array of `tools/list` that a client
-receives over a real handshake. The v4.9.4 tag is 85.418 / 19.351 (ultra), 56.808 / 12.825 (agent) and 52.173 / 11.709 (strict);
+and descriptions of the tools it never calls cost exactly as much as the ones it does. The table below is the handshake of `f04f3ee`, not of HEAD. `b8597f3` shortened the
+`line_numbers` descriptions and has not been remeasured. Do not treat these bytes as the
+current `tools/list` until they are recounted. The v4.9.4 tag is 85.418 / 19.351 (ultra), 56.808 / 12.825 (agent) and 52.173 / 11.709 (strict);
 `1f8bffb` added `line_numbers` to `read_file` and grouped `search_files` hits by path,
 `326eaa0` turned the repository's config hooks off without touching a description, and issue #31
 adds `hidden_breakdown` to `search_files` and documents the blob form of `git show`
@@ -134,7 +136,7 @@ read a field it was never told about). That handshake was 86.229 / 57.619 / 52.8
 A Linux binary of the same commit measured 45 B / 45 B / 15 B lower and was not reproduced
 on the Windows `tools/list`, so those figures were not rewritten. This tree adds 34 B on
 every profile for the clause that omits `hidden_breakdown` when every bucket is 0.
-The table is that handshake:
+The table is that `f04f3ee` handshake:
 
 | Profile | Tools | Bytes | Tokens (o200k) | Tokens (≈ bytes/4) |
 |---|---|---|---|---|

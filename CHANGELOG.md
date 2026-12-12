@@ -10,13 +10,17 @@ The `read_file` text block still numbers lines by default. The prefix is now the
 
 **Verification:** `TestReadFile_TextBlockHasAbsoluteLineNumbers` · `TestEditMissHint_LineNumberPrefix` · `TestEditMissHint_CompactLineNumberPrefix`.
 
+### docs: aliases and the profile default, as they are
+
+`edit_file` and each item of `multi_edit` accept `old_string`/`new_string` and rename them to `old_text`/`new_text` before validation. CamelCase `oldString`/`newString` is not an alias and is still rejected. The binary default remains `--profile=ultra`, so a command without `--profile` does not drop tools. `--profile=agent` is the launch to announce when the agent needs `git`.
+
 ### fix(edit): tell the model when a quote missed for a known reason, and return the on-disk path spelling
 
 Two model mistakes were silent or generic.
 
 A wrong-case path on Windows still edits the right file. The response used to echo the path the model passed, so the next call copied `estats.razor` instead of `Estats.razor` and Razor/MSBuild failed later. `read_file`, `write_file`, `edit_file`, `multi_edit` and `apply_patch` now return the directory-entry spelling in `path`. When a component name differs, the text adds `path on disk is ...; copy that casing`. A drive-letter change (`C:` vs `c:`) is not reported: in two days of proxy logs every case variant was only that. The edit is not rejected.
 
-`no matches found` now adds a specific hint when the file contains the corrected quote: a `read_file` line-number prefix (6-wide + tab), or escaped quotes (`\"`) whose unescaped form is in the file. The edit is not applied for the model. The proxy's recent misses were escaped quotes, not line numbers; both hints stay because both are real.
+`no matches found` now adds a specific hint when the file contains the corrected quote: a `read_file` line-number prefix (then 6-wide + tab; now also `N ` — see above), or escaped quotes (`\"`) whose unescaped form is in the file. The edit is not applied for the model. The proxy's recent misses were escaped quotes, not line numbers; both hints stay because both are real.
 
 **Verification:** `TestDiskPath_FixesComponentCase` · `TestDiskPath_DriveLetterIsNotANameDifference` · `TestEditMissHint_LineNumberPrefix` · `TestEditMissHint_EscapedQuotes` · `TestEditMissHint_NoFalsePositive`.
 
