@@ -13,6 +13,12 @@ import (
 // the only change would be the drive letter (C: vs c:). The edit is not
 // rejected: on Windows the write already hit the right file, and on Linux a
 // case difference is a different file that this function will not invent.
+//
+// A rooted path stays rooted. The root separator is not a component.
+// Dropping it (Unix /tmp, or a Windows path like \dir) made the result
+// relative to the process working directory, so the next call did not name
+// the file just read. filepath.IsAbs is false for \dir; the separator still
+// roots that path at the current drive.
 func DiskPath(path string) (shown string, nameDiffers bool) {
 	if path == "" {
 		return path, false
@@ -23,15 +29,14 @@ func DiskPath(path string) (shown string, nameDiffers bool) {
 	if vol != "" {
 		rest = strings.TrimPrefix(cleaned, vol)
 	}
+	// Rooted, not filepath.IsAbs: \dir has no volume and IsAbs is false.
+	rooted := strings.HasPrefix(rest, string(os.PathSeparator))
 	rest = strings.TrimPrefix(rest, string(os.PathSeparator))
 	if rest == "" {
 		return cleaned, false
 	}
 	parts := strings.Split(rest, string(os.PathSeparator))
-	parent := vol
-	if vol != "" && filepath.IsAbs(cleaned) {
-		parent = vol + string(os.PathSeparator)
-	}
+	parent := diskWalkRoot(vol, rooted)
 	built := make([]string, 0, len(parts))
 	for i, part := range parts {
 		if part == "" || part == "." {
@@ -46,23 +51,44 @@ func DiskPath(path string) (shown string, nameDiffers bool) {
 			nameDiffers = true
 		}
 		built = append(built, name)
-		parent = joinDisk(vol, built)
+		parent = joinDisk(vol, rooted, built)
 	}
-	return joinDisk(vol, built), nameDiffers
+	return joinDisk(vol, rooted, built), nameDiffers
 }
 
-func joinDisk(vol string, parts []string) string {
-	body := strings.Join(parts, string(os.PathSeparator))
-	if vol == "" {
-		if filepath.IsAbs(body) {
-			return body
-		}
-		return body
+// diskWalkRoot is where the component walk starts. A rooted path with no
+// volume still has a root; "." would look up the first component in the
+// process working directory and could bind a different name.
+func diskWalkRoot(vol string, rooted bool) string {
+	if vol != "" && rooted {
+		return vol + string(os.PathSeparator)
 	}
-	if body == "" {
+	if rooted {
+		return string(os.PathSeparator)
+	}
+	if vol != "" {
 		return vol
 	}
-	return vol + string(os.PathSeparator) + body
+	return "."
+}
+
+func joinDisk(vol string, rooted bool, parts []string) string {
+	body := strings.Join(parts, string(os.PathSeparator))
+	if vol != "" {
+		if body == "" {
+			return vol
+		}
+		// A volume with a body keeps the separator, including drive-relative
+		// C:foo. The tools pass absolute paths; this matches the previous join.
+		return vol + string(os.PathSeparator) + body
+	}
+	if rooted {
+		if body == "" {
+			return string(os.PathSeparator)
+		}
+		return string(os.PathSeparator) + body
+	}
+	return body
 }
 
 func directoryEntryName(dir, want string) (string, bool) {

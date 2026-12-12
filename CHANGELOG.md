@@ -14,6 +14,12 @@ A wrong-case path on Windows still edits the right file. The response used to ec
 
 **Verification:** `TestDiskPath_FixesComponentCase` · `TestDiskPath_DriveLetterIsNotANameDifference` · `TestEditMissHint_LineNumberPrefix` · `TestEditMissHint_EscapedQuotes` · `TestEditMissHint_NoFalsePositive`.
 
+### fix(path): an absolute path stays absolute when there is no volume
+
+`DiskPath` trimmed the root separator and, with an empty volume, did not put it back. On Linux and macOS `/tmp/x` came back as `tmp/x`. `file_bytes`, `file_hash` and `json_query` then `stat` that path (`stat tmp/…: no such file`, 16 tests). A later call named a path relative to the process working directory, not the file just read. Windows `C:\…` was unaffected; a volume-less `\dir` had the same hole. The walk now starts at that root and the result keeps the separator. A drive-letter case change is still not a name difference, even when an ancestor's on-disk case already differs.
+
+**Verification:** `TestDiskPath_AbsoluteStaysAbsolute` · `TestDiskPath_VolumeLessRootStaysRooted` · `TestDiskPath_RelativeStaysRelative` · `TestDiskPath_DriveLetterIsNotANameDifference` · `TestDiskPath_MissingLeafKeepsCallerSpelling`.
+
 ### fix(search): omit `hidden_breakdown` when every bucket is 0
 
 `search_files` published `hidden_breakdown` on every response, including
