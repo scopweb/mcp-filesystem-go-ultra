@@ -179,7 +179,7 @@ Orientation and discovery
 Reading
 - `get_file_info` — metadata for one path or a batch.
 - `read_file` — contents; returns `content_hash` (the OCC token).
-  - The text block prefixes each line with its absolute file line number (6-wide + tab). `content` stays raw. Strip the prefix before `edit_file` `old_text`/`new_text`.
+  - The text block prefixes each line with its absolute line number and one space. `content` stays raw. Strip the prefix before `edit_file` `old_text`/`new_text`.
   - Under `--response-mode=structured` the body is **not** in the text block:
     it is in `structuredContent` (`content` for one file, `files[].content` for
     a batch). A client that does not render `structuredContent` needs

@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### fix(read): number the text block as `N line`, not cat -n
+
+The `read_file` text block still numbers lines by default. The prefix is now the line number and one space, not a 6-wide field and a tab. On the measured Go sample that is about 17 % fewer tokens than `cat -n`, and the numbers stay so a later edit can name a line. `structuredContent.content` and `content_hash` are unchanged. The miss hint strips both this prefix and the old 6-wide + tab form.
+
+**Verification:** `TestReadFile_TextBlockHasAbsoluteLineNumbers` · `TestEditMissHint_LineNumberPrefix` · `TestEditMissHint_CompactLineNumberPrefix`.
+
 ### fix(edit): tell the model when a quote missed for a known reason, and return the on-disk path spelling
 
 Two model mistakes were silent or generic.

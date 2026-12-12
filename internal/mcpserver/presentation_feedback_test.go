@@ -29,7 +29,7 @@ func TestReadFile_TextBlockHasAbsoluteLineNumbers(t *testing.T) {
 	}
 	text := resultText(t, res)
 	for _, n := range []int{40, 41, 42} {
-		want := fmt.Sprintf("%6d\tline %d", n, n)
+		want := fmt.Sprintf("%d line %d", n, n)
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing %q in text block:\n%s", want, text)
 		}

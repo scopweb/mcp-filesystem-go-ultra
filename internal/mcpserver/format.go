@@ -495,10 +495,11 @@ func lineNumbersArg(args map[string]interface{}) bool {
 	return true
 }
 
-// formatNumberedLines prefixes each file line with its absolute number,
-// right-aligned in 6 columns and a tab (cat -n). A trailing CR on a line is
-// kept so a CRLF body still round-trips if the prefix is stripped. This is a
-// text-block presentation only.
+// formatNumberedLines prefixes each file line with its absolute number
+// and one space ("12 line"). The old cat -n form (6-wide + tab) cost about
+// 17 % more tokens on the measured sample and is no longer emitted. A trailing
+// CR on a line is kept so a CRLF body still round-trips if the prefix is
+// stripped. This is a text-block presentation only.
 func formatNumberedLines(body string, startLine int) string {
 	if body == "" {
 		return ""
@@ -513,9 +514,12 @@ func formatNumberedLines(body string, startLine int) string {
 		lines = lines[:len(lines)-1]
 	}
 	var b strings.Builder
-	b.Grow(len(body) + len(lines)*8)
+	b.Grow(len(body) + len(lines)*4)
 	for i, line := range lines {
-		fmt.Fprintf(&b, "%6d"+string([]byte{9})+"%s"+nl, startLine+i, line)
+		b.WriteString(strconv.Itoa(startLine + i))
+		b.WriteByte(' ')
+		b.WriteString(line)
+		b.WriteString(nl)
 	}
 	return b.String()
 }

@@ -60,7 +60,7 @@ func TestReadFileHandler_StartEndLine_FooterAndContent(t *testing.T) {
 		body = text[:idx]
 	}
 	hasLine := func(n int) bool {
-		return regexp.MustCompile(fmt.Sprintf(`(?m)^(?:[ ]*\d+\t)?line %d$`, n)).MatchString(body)
+		return regexp.MustCompile(fmt.Sprintf(`(?m)^(?:\d+ |[ ]*\d+\t)?line %d$`, n)).MatchString(body)
 	}
 	for _, n := range []int{15, 50} {
 		if !hasLine(n) {
@@ -158,6 +158,17 @@ func TestReadFileHandler_TailAutoCutsLongLines(t *testing.T) {
 	first := strings.SplitN(text, "\n", 2)[0]
 	if i := strings.IndexByte(first, '\t'); i >= 0 {
 		first = first[i+1:]
+	} else if sp := strings.IndexByte(first, ' '); sp > 0 && sp <= 7 {
+		digits := true
+		for _, r := range first[:sp] {
+			if r < '0' || r > '9' {
+				digits = false
+				break
+			}
+		}
+		if digits {
+			first = first[sp+1:]
+		}
 	}
 	first = strings.TrimRight(first, "\r")
 	runes := []rune(first)
@@ -258,11 +269,11 @@ func TestReadFileHandler_StartLineMaxLinesCount(t *testing.T) {
 	}
 	text := resultText(t, small)
 	for _, n := range []int{160, 189} {
-		if !regexp.MustCompile(fmt.Sprintf(`(?m)^(?:[ ]*\d+\t)?line %d$`, n)).MatchString(text) {
+		if !regexp.MustCompile(fmt.Sprintf(`(?m)^(?:\d+ |[ ]*\d+\t)?line %d$`, n)).MatchString(text) {
 			t.Fatalf("expected line %d in body:\n%s", n, text)
 		}
 	}
-	if regexp.MustCompile(`(?m)^(?:[ ]*\d+\t)?line 190$`).MatchString(strings.SplitN(text, "\n\n[Lines ", 2)[0]) {
+	if regexp.MustCompile(`(?m)^(?:\d+ |[ ]*\d+\t)?line 190$`).MatchString(strings.SplitN(text, "\n\n[Lines ", 2)[0]) {
 		t.Fatalf("start_line:160, max_lines:30 must stop at line 189, got line 190 in body:\n%s", text)
 	}
 }

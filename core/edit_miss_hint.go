@@ -6,8 +6,9 @@ import (
 	"strings"
 )
 
-// readLinePrefix is the read_file text-block prefix: cat -n, 6-wide, then a tab.
-var readLinePrefix = regexp.MustCompile("^[ ]{0,5}[0-9]{1,6}\\t")
+// readLinePrefix is a read_file text-block prefix: "N " (current) or
+// cat -n (6-wide + tab), which older replies still use.
+var readLinePrefix = regexp.MustCompile("^(?:[ ]{0,5}[0-9]{1,6}\\t|[0-9]{1,7} )")
 
 // EditMissHint explains a failed old_text match when the quote is a known
 // model mistake and the file contains the corrected text. It never rewrites
@@ -18,7 +19,7 @@ func EditMissHint(content, oldText string) string {
 	}
 	var hints []string
 	if stripped, ok := stripReadLinePrefix(oldText); ok && stripped != "" && strings.Contains(content, stripped) {
-		hints = append(hints, "old_text looks like a read_file text block with line numbers (6-wide + tab). Strip that prefix and retry; do not include it in old_text. structuredContent.content is the raw body.")
+		hints = append(hints, "old_text looks like a read_file text block with line numbers. Strip that prefix (N space, or 6-wide + tab) and retry; do not include it in old_text. structuredContent.content is the raw body.")
 	}
 	if unquoted, ok := unescapeQuotedEdit(oldText); ok && strings.Contains(content, unquoted) {
 		hints = append(hints, "old_text has escaped quotes. The file contains the same text with real quotes. Send the quotes unescaped.")

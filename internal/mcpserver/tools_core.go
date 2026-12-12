@@ -514,7 +514,7 @@ func registerCoreTools(reg *toolRegistry) {
 			"max_lines without start_line/end_line and mode omitted/all: first N consecutive lines. Binary: encoding=\"base64\". "+
 			"Batch: paths JSON array (same range and the 300-line cap apply to every file; leer fichero). "+
 			contextPackHint(reg.profile)+
-			"Text block prefixes each line with its absolute file line number (6-wide + tab). "+
+			"Text block prefixes each line with its absolute line number and one space. "+
 			"structuredContent.content is the raw body — strip that prefix before edit_file old_text/new_text. "+
 			"line_numbers:false disables the prefix. "+
 			"To MODIFY files use edit_file."),
@@ -531,7 +531,7 @@ func registerCoreTools(reg *toolRegistry) {
 		mcp.WithNumber("byte_offset", mcp.Description("0-based byte offset into start_line when a line was cut. Pass the continuation value. Must be a rune boundary. Do not advance start_line instead.")),
 		mcp.WithString("encoding", mcp.Description("Set to \"base64\" to read file as base64-encoded binary"), mcp.Enum("utf-8", "utf8", "base64")),
 		mcp.WithString("detail", mcp.Description("summary|normal|full. Batch summary omits file bodies (keeps path/hash). detail shapes structuredContent; compact-mode trims text."), mcp.Enum("summary", "normal", "full")),
-		mcp.WithBoolean("line_numbers", mcp.Description("Prefix each text-block line with its absolute file line number (cat -n, 6-wide + tab). Default true. Does not change structuredContent.content or content_hash. Strip the prefix before edit_file old_text/new_text. Pass false for a raw text block. Ignored for base64.")),
+		mcp.WithBoolean("line_numbers", mcp.Description("Prefix each text-block line with its absolute line number and one space. Default true. Does not change structuredContent.content or content_hash. Strip the prefix before edit_file. Pass false for a raw text block. Ignored for base64.")),
 	)
 	reg.readFileHandler = auditWrap(engine, "read_file", func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		// Batch mode: read multiple files in one call

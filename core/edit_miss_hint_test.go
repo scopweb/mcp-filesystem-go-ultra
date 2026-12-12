@@ -15,6 +15,15 @@ func TestEditMissHint_LineNumberPrefix(t *testing.T) {
 	}
 }
 
+func TestEditMissHint_CompactLineNumberPrefix(t *testing.T) {
+	content := "alpha\nbeta\n"
+	old := "1 alpha\n2 beta\n"
+	hint := EditMissHint(content, old)
+	if !strings.Contains(hint, "line numbers") {
+		t.Fatalf("hint = %q", hint)
+	}
+}
+
 func TestEditMissHint_EscapedQuotes(t *testing.T) {
 	content := "say \"hi\""
 	old := strings.ReplaceAll(content, "\"", "\\\"")

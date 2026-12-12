@@ -14,7 +14,7 @@ import "encoding/json"
 var readFileOutputSchema = json.RawMessage(`{
   "type": "object",
   "properties": {
-    "content": {"type": "string", "description": "Raw file body, never cat -n prefixes (possibly truncated; truncation is annotated inline and via truncated). The text block numbers lines; strip that prefix before edit_file."},
+    "content": {"type": "string", "description": "Raw file body, never line-number prefixes (possibly truncated; truncation is annotated inline and via truncated). The text block numbers lines; strip that prefix before edit_file."},
     "content_hash": {"type": "string", "description": "FNV-1a 8-hex hash of the FULL file bytes from the same snapshot as content. Pass as expected_hash on a subsequent edit. On batch reads this field is omitted at the top level; each files[] entry has its own content_hash."},
     "path": {"type": "string", "description": "Canonical path actually read (single-file reads)"},
     "status": {"type": "string", "description": "ok | partial | truncated | failed"},
