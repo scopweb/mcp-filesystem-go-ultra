@@ -112,5 +112,7 @@ func directoryEntryName(dir, want string) (string, bool) {
 			return entry.Name(), true
 		}
 	}
-	return "", false
+	// ReadDir reports long names only. A Windows 8.3 alias (RUNNER~1) names an
+	// existing entry that no listing contains, so resolve it before giving up.
+	return longComponentName(dir, want)
 }
