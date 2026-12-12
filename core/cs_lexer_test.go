@@ -212,6 +212,46 @@ func TestCSharpLexer_RazorCodeBlockMembers(t *testing.T) {
 	}
 }
 
+// The result names the parser that answered, so a C# answer no longer claims
+// the regex path.
+func TestCSharpLexer_ToolNamesTheParserThatAnswered(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, src string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(src), 0644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	cs := write("Probe.cs", `public class A
+{
+    public void M() { }
+}
+`)
+	js := write("probe.js", "function f() {}\n")
+	broken := write("Broken.cs", `public class B
+{
+    public void M()
+    {
+        var s = @"unterminated
+    }
+}
+`)
+
+	if got := AnalyzeSymbols(nil, cs, "", 100).Tool; got != csParserName {
+		t.Fatalf("C# tool = %q, want %q", got, csParserName)
+	}
+	if got := AnalyzeSymbols(nil, js, "", 100).Tool; got != "regex" {
+		t.Fatalf("JS tool = %q, want regex", got)
+	}
+	if got := AnalyzeSymbols(nil, broken, "", 100).Tool; got != "regex" {
+		t.Fatalf("unreadable C# tool = %q, want regex", got)
+	}
+	if got := AnalyzeSymbols(nil, dir, "", 100).Tool; got != "text" {
+		t.Fatalf("mixed directory tool = %q, want text", got)
+	}
+}
+
 func keysOf(m map[string]AnalyzeFinding) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {

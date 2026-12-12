@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### fix(analyze): `tool` names the parser that answered
+
+`symbols` on a text file always reported `tool: "regex"`, including the C# answers that now come from the lexer, so the header contradicted the `parser` of every finding. The result names the parser family that actually ran: `cs-lexer` when every scanned block went through the lexer, `regex` when none did, and `text` when both answered in the same call (a directory with `.cs` and `.js`, or a file whose lexer pass fell back). Per-finding `parser` and every range are unchanged, and JS/TS/SQL answers still report `regex`.
+
+**Verification:** `TestCSharpLexer_ToolNamesTheParserThatAnswered`.
+
 ### fix(analyze): a C# lexer replaces the regex path for symbols
 
 `analyze_code symbols` read C# with two regexes plus a brace scanner. A method whose return type is generic with commas (`Task<Results<Ok<CatalogItem>, NotFound>>`) matched nothing, a constructor was invisible, an interpolated string aborted the range scan, and `context_pack` inherited all of it through `regex-brace`. The C# path now runs a single-pass lexer: it blanks comments, strings, character literals, raw strings and interpolation holes, then reads declarations from the braces and semicolons that are left. Types, methods, constructors and properties come back with an exact `start_line`/`end_line`, and `parser` is `cs-lexer`. The list is longer than before, because properties and constructors were never reported.

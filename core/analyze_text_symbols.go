@@ -23,6 +23,26 @@ var (
 	sqlObjRe  = regexp.MustCompile(`(?im)^[ \t]*CREATE[ \t]+(?:OR[ \t]+ALTER[ \t]+)?(?:PROC(?:EDURE)?|FUNCTION|VIEW|TRIGGER)[ \t]+(?:\[?[A-Za-z_][\w]*\]?\.)?\[?([A-Za-z_][\w]*)\]?`)
 )
 
+// symbolParsers records which parser families answered, so the result names the
+// one that did the work instead of always claiming the regex path.
+type symbolParsers struct {
+	lexer bool
+	regex bool
+}
+
+// tool is cs-lexer when every scanned block went through the lexer, regex when
+// none did, and text when both answered in the same call.
+func (p symbolParsers) tool() string {
+	switch {
+	case p.lexer && p.regex:
+		return "text"
+	case p.lexer:
+		return csParserName
+	default:
+		return "regex"
+	}
+}
+
 func analyzeTextSymbols(e *UltraFastEngine, path, query string, maxFindings int) (AnalyzeResult, bool) {
 	files, err := textSymbolFiles(e, path)
 	res := AnalyzeResult{Action: "symbols", Tool: "regex", Findings: []AnalyzeFinding{}, Retryable: false}
@@ -34,6 +54,7 @@ func analyzeTextSymbols(e *UltraFastEngine, path, query string, maxFindings int)
 	if len(files) == 0 {
 		return res, false
 	}
+	var used symbolParsers
 	for _, fpath := range files {
 		if analyzeBlocked(fpath) {
 			continue
@@ -44,11 +65,12 @@ func analyzeTextSymbols(e *UltraFastEngine, path, query string, maxFindings int)
 		}
 		lang := textSymbolExts[strings.ToLower(filepath.Ext(fpath))]
 		text := string(b)
-		scanTextSymbols(&res, fpath, text, lang, query, contentHashFNV(text))
+		scanTextSymbols(&res, &used, fpath, text, lang, query, contentHashFNV(text))
 		if len(files) == 1 {
 			res.ContentHash = contentHashFNV(text)
 		}
 	}
+	res.Tool = used.tool()
 	res.Findings, res.Truncated = capFindings(res.Findings, maxFindings)
 	if len(res.Findings) == 0 {
 		res.Status = "empty"
@@ -86,25 +108,27 @@ func textSymbolFiles(e *UltraFastEngine, path string) ([]string, error) {
 	return out, nil
 }
 
-func scanTextSymbols(res *AnalyzeResult, path, content, lang, query, hash string) {
+func scanTextSymbols(res *AnalyzeResult, used *symbolParsers, path, content, lang, query, hash string) {
 	switch lang {
 	case "js", "ts":
+		used.regex = true
 		addRegexSymbols(res, path, content, "func", jsFuncRe, 1, query, lang, hash)
 		addRegexSymbols(res, path, content, "class", jsClassRe, 1, query, lang, hash)
 		addRegexSymbols(res, path, content, "func", jsArrowRe, 1, query, lang, hash)
 	case "cs":
-		scanCSharpBlock(res, path, content, query, hash, false)
+		scanCSharpBlock(res, used, path, content, query, hash, false)
 	case "razor":
-		scanRazorSymbols(res, path, content, query, hash)
+		scanRazorSymbols(res, used, path, content, query, hash)
 	case "sql":
+		used.regex = true
 		addRegexSymbols(res, path, content, "object", sqlObjRe, 1, query, lang, hash)
 	}
 }
 
-func scanRazorSymbols(res *AnalyzeResult, path, content, query, hash string) {
+func scanRazorSymbols(res *AnalyzeResult, used *symbolParsers, path, content, query, hash string) {
 	for _, block := range razorCodeBlocks(content) {
 		before := len(res.Findings)
-		scanCSharpBlock(res, path, block.text, query, hash, true)
+		scanCSharpBlock(res, used, path, block.text, query, hash, true)
 		offset := lineNumberAt(content, block.start) - 1
 		for i := before; i < len(res.Findings); i++ {
 			f := &res.Findings[i]
@@ -124,10 +148,12 @@ func scanRazorSymbols(res *AnalyzeResult, path, content, query, hash string) {
 // scanCSharpBlock scans C# with the lexer and keeps the regex path when the
 // lexer cannot read the text safely, so an unreadable file still answers with
 // unavailable ranges instead of nothing.
-func scanCSharpBlock(res *AnalyzeResult, path, content, query, hash string, implicitType bool) {
+func scanCSharpBlock(res *AnalyzeResult, used *symbolParsers, path, content, query, hash string, implicitType bool) {
 	if scanCSharpSymbols(res, path, content, query, hash, implicitType) {
+		used.lexer = true
 		return
 	}
+	used.regex = true
 	addRegexSymbols(res, path, content, "type", csTypeRe, 2, query, "cs", hash)
 	addRegexSymbols(res, path, content, "method", csMethRe, 2, query, "cs", hash)
 }

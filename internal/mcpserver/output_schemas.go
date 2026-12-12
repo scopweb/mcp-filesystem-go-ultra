@@ -307,7 +307,7 @@ var analyzeCodeOutputSchema = json.RawMessage(`{
     "findings": {"type": "array", "items": {"type": "object"}, "description": "Hits {path,line,col,symbol,kind,message,severity,suggestion,start_line,end_line,container,signature,range_kind,range_status,content_hash,parser}. range_status exact is safe for replace_range; unavailable is not."},
     "content_hash": {"type": "string", "description": "FNV-1a of the single file analyzed. Omitted for a directory of several files; each finding then carries its own content_hash."},
     "truncated": {"type": "boolean"},
-    "tool": {"type": "string", "description": "go-ast | go-vet | staticcheck | govulncheck | search"},
+    "tool": {"type": "string", "description": "go-ast | go-vet | staticcheck | govulncheck | search | regex | cs-lexer | text"},
     "retryable": {"type": "boolean"},
     "message": {"type": "string", "description": "Text fallback, identical to the text content block"}
   },
