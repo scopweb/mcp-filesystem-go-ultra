@@ -1,6 +1,6 @@
 # MCP Filesystem Server Ultra
 
-**v4.9.4** · Go 1.27.5 · MCP 2025-11-25 · stdio · 35 tools ultra / 19 agent / 18 strict
+**v4.9.5** · Go 1.27.5 · MCP 2025-11-25 · stdio · 35 tools ultra / 19 agent / 18 strict
 
 A [Model Context Protocol](https://modelcontextprotocol.io) filesystem server written in Go, designed for **safe file editing by AI agents**: automatic backups with step-through undo, optimistic concurrency to detect external file changes, an accidental-rewrite guard, strict path security, and risk assessment on every mutation. Built for Claude Desktop, Claude Code, and OpenCode, with support for large files, WSL/Windows interoperability, and token-efficient responses.
 
@@ -125,28 +125,23 @@ The file itself is never sent.
 ### Catalog cost
 
 The catalog is paid in **every session**: the client asks for `tools/list` once, and the schemas
-and descriptions of the tools it never calls cost exactly as much as the ones it does. The table below is the handshake of `f04f3ee`, not of HEAD. `b8597f3` shortened the
-`line_numbers` descriptions and has not been remeasured. Do not treat these bytes as the
-current `tools/list` until they are recounted. The v4.9.4 tag is 85.418 / 19.351 (ultra), 56.808 / 12.825 (agent) and 52.173 / 11.709 (strict);
-`1f8bffb` added `line_numbers` to `read_file` and grouped `search_files` hits by path,
-`326eaa0` turned the repository's config hooks off without touching a description, and issue #31
-adds `hidden_breakdown` to `search_files` and documents the blob form of `git show`
-(+766 B / +158 tokens in ultra and agent, +671 B / +136 in strict — a client cannot
-read a field it was never told about). That handshake was 86.229 / 57.619 / 52.859 bytes.
-A Linux binary of the same commit measured 45 B / 45 B / 15 B lower and was not reproduced
-on the Windows `tools/list`, so those figures were not rewritten. This tree adds 34 B on
-every profile for the clause that omits `hidden_breakdown` when every bucket is 0.
-The table is that `f04f3ee` handshake:
+and descriptions of the tools it never calls cost exactly as much as the ones it does. These are
+the measured numbers of this tree (v4.9.5). The v4.9.4 tag was 85.418 / 19.351 (ultra),
+56.808 / 12.825 (agent) and 52.173 / 11.709 (strict). Since that tag the catalog gained the
+`hidden_breakdown` clause, the blob form of `git show` and the C# lexer note on `analyze_code`;
+the `line_numbers` text got shorter (`N ` instead of cat -n).
 
 | Profile | Tools | Bytes | Tokens (o200k) | Tokens (≈ bytes/4) |
 |---|---|---|---|---|
-| `--profile=ultra` (default) | 35 | 86.263 | — | 21.565 |
-| `--profile=agent` | 19 | 57.653 | — | 14.413 |
-| `--profile=strict` | 18 | 52.893 | — | 13.223 |
+| `--profile=ultra` (default) | 35 | 86.325 | 19.547 | 21.581 |
+| `--profile=agent` | 19 | 57.620 | 12.998 | 14.405 |
+| `--profile=strict` | 18 | 52.860 | 11.844 | 13.215 |
 
-- **Bytes** is the serialized `tools` array of the `tools/list` response.
-- **Tokens (o200k)** is the same array counted with `tiktoken`'s `o200k_base`, the tokenizer the
-  weekly report uses. It was not re-counted on this handshake (no tiktoken here), so the column is blank. The previous count, 19.533 / 13.007 / 11.853, belongs to the 86.229 B array, not to this one. Recount before comparing with the weekly report.
+- **Bytes** is the serialized `tools` array of the `tools/list` response. The Windows marshal
+  of this tree (`Tool.MarshalJSON`, the same one stdio sends) lands on these counts: the
+  published `f04f3ee` handshake plus the description deltas since then, which match the
+  14 Dec 2026 wire measurement of `c3efc4c`.
+- **Tokens (o200k)** is that array counted with `tiktoken`'s `o200k_base` on 14 Dec 2026.
 - **Tokens (≈ bytes/4)** is the estimate the proxy and the research baseline use; it is an
   estimate, not a measurement, and it over-counts by about 10 % against `o200k`.
 
@@ -710,7 +705,7 @@ Per-tool usage and limits: https://filesystem.scopweb.com/tools/context-pack/ an
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for the full version history (latest: v4.9.4).
+See [CHANGELOG.md](CHANGELOG.md) for the full version history (latest: v4.9.5).
 
 ---
 

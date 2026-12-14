@@ -85,6 +85,9 @@ func TestCatalogSerializedBudget(t *testing.T) {
 	// bucket is 0 (+34 B on every profile). Handshake of this tree, same
 	// marshal as tools/list: ultra 86,263 B, agent 57,653 B, strict 52,893 B.
 	// mcp-go v1.8.0 did not move the catalog. The cap is unchanged.
+	// 2026-12-14 (v4.9.5): line_numbers text is shorter (−33 B on every
+	// profile) and analyze_code names the C# lexer (+95 B, ultra only).
+	// Same marshal: ultra 86,325 B, agent 57,620 B, strict 52,860 B.
 	if len(u) > 85*1024 || len(s) > 52*1024 {
 		t.Fatalf("catalog exceeds byte budget (ultra 85 KiB / strict 52 KiB): ultra=%d strict=%d", len(u), len(s))
 	}

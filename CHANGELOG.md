@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+## [4.9.5] - 2026-12-14
+
+Patch release. `read_file` numbers the text block as the line number and one
+space, not cat -n: about 15 % fewer tokens in the text of a measured C# file.
+`content` and `content_hash` stay raw. `analyze_code` reads C# with a lexer
+instead of two regexes, so a generic return and a constructor are no longer
+invisible, and properties are reported. `DiskPath` keeps a volume-less root
+rooted and resolves a Windows 8.3 alias; that alias is what failed the Windows
+CI job. The embedded ripgrep download no longer needs `unzip`, so the same
+runner can build a release.
+
+The `tools/list` array is 86.325 bytes / 19.547 tokens (o200k) in ultra,
+57.620 / 12.998 in agent and 52.860 / 11.844 in strict.
+
 ### fix(analyze): `tool` names the parser that answered
 
 `symbols` on a text file always reported `tool: "regex"`, including the C# answers that now come from the lexer, so the header contradicted the `parser` of every finding. The result names the parser family that actually ran: `cs-lexer` when every scanned block went through the lexer, `regex` when none did, and `text` when both answered in the same call (a directory with `.cs` and `.js`, or a file whose lexer pass fell back). Per-finding `parser` and every range are unchanged, and JS/TS/SQL answers still report `regex`.
@@ -95,8 +109,8 @@ against a README of 86.229 / 19.533. A Windows `tools/list` of that same tree
 README exactly: 86.229, 57.619 and 52.859 bytes. The Linux figure was not
 reproduced here, so the published table was not the one to rewrite. The
 omission clause then added 34 B on every profile. `mcp-go` v1.8.0 did not move
-the catalog. Handshake of this tree: ultra 86.263 B, agent 57.653 B, strict
-52.893 B. o200k was not re-counted.
+the catalog. Handshake of `f04f3ee`: ultra 86.263 B, agent 57.653 B, strict
+52.893 B. o200k was not re-counted. v4.9.5 recounts it; see the summary above.
 
 ### fix(git): `git show` of a blob or tree no longer duplicates the object
 
