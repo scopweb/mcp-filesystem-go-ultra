@@ -13,8 +13,13 @@ import (
 )
 
 var (
-	gitURLUserPass = regexp.MustCompile(`(?i)(https?://)([^/@:\s]+):([^/@\s]+)@`)
-	gitURLUserInfo = regexp.MustCompile(`(?i)(https?://)([^/@\s]+)@`)
+	// Credentials ride on any scheme (https, ssh, git, ftp...) and on a
+	// scheme-relative "//user:token@host" address, not only on http(s).
+	gitURLUserInfo = regexp.MustCompile(`(?i)((?:[a-z][a-z0-9+.-]*:)?//)[^/@\s]+@`)
+	// gitremote-helpers "<transport>::<address>". The address of ext:: is a
+	// command line, not a URL, so no URL pattern can find a token in it
+	// (GHSA-3vc8-qc33-7g2j in mcp-server-git).
+	gitTransportAddr = regexp.MustCompile(`(?i)(^|[\s'"\x60(=])([a-z][a-z0-9+.-]*)::([^\r\n]*)`)
 )
 
 type insteadOfRule struct {
@@ -33,9 +38,23 @@ func redactGitURL(raw string) string {
 	if s == "" {
 		return s
 	}
-	s = gitURLUserPass.ReplaceAllString(s, "${1}***@")
-	s = gitURLUserInfo.ReplaceAllString(s, "${1}***@")
-	return s
+	s = gitTransportAddr.ReplaceAllStringFunc(s, redactTransportAddr)
+	return gitURLUserInfo.ReplaceAllString(s, "${1}***@")
+}
+
+// redactTransportAddr keeps a URL address for the userinfo pass and hides
+// anything else to the end of the line: a command line has no shape to trim.
+func redactTransportAddr(match string) string {
+	m := gitTransportAddr.FindStringSubmatch(match)
+	if isURLAddress(m[3]) {
+		return match
+	}
+	return m[1] + m[2] + "::<redacted>"
+}
+
+func isURLAddress(addr string) bool {
+	first, _, _ := strings.Cut(addr, " ")
+	return strings.HasPrefix(first, "//") || strings.Contains(first, "://")
 }
 
 func redactGitText(s string) string {

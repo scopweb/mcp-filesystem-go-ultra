@@ -4,6 +4,27 @@
 
 ## [Unreleased]
 
+### fix(security): a remote's credentials are hidden on every transport
+
+`git(action:"remote")`, the destination in a refused push or fetch, and the
+errors of git fetch, push, pull and of the GitHub and GitLab tools hid
+credentials only in an `http(s)://user:token@` address. An `ssh://`,
+`git://` or scheme-relative `//user:token@host` address came back as
+configured, and so did an `ext::` remote, whose address is a command line
+rather than a URL, with any token on it. Same class as
+[GHSA-3vc8-qc33-7g2j](https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-3vc8-qc33-7g2j)
+(mcp-server-git, fixed in 2026.12.18).
+
+The userinfo of an address on any scheme, and of a `//` address, is now
+`***`. In `<transport>::<address>`, a URL address keeps its shape and loses
+only its userinfo; anything else becomes `<transport>::<redacted>` to the end
+of the line. An `ssh://git@host` address now reads `ssh://***@host`, and in
+an error message text shaped like `name::` is hidden to the end of its line.
+
+**Verification:** `TestRedactGitURL_EveryTransportHidesSecret` ·
+`TestRedactGitURL_LeavesPlainAddressesAlone` ·
+`TestGitRemoteAction_ExtRemoteCommandIsHidden`.
+
 ## [4.9.5] - 2026-12-14
 
 Patch release. `read_file` numbers the text block as the line number and one

@@ -22,6 +22,39 @@ func TestRedactGitURL_HidesCredentials(t *testing.T) {
 	}
 }
 
+func TestRedactGitURL_EveryTransportHidesSecret(t *testing.T) {
+	cases := []struct{ in, keep string }{
+		{"ssh://user:SECRET@host.example/org/repo.git", "host.example/org/repo.git"},
+		{"git://SECRET@host.example/repo", "host.example/repo"},
+		{"//user:SECRET@host.example/org/repo.git", "host.example/org/repo.git"},
+		{`ext::sh -c "curl -H 'Authorization: token SECRET' https://x"`, "ext::<redacted>"},
+		{"https+token::https://user:SECRET@host.example/repo", "https+token::https://***@host.example/repo"},
+		{"fatal: transport 'ext::sh -c SECRET' not allowed", "fatal: transport 'ext::<redacted>"},
+		{"first line\next::sh -c SECRET\nnext line", "next line"},
+	}
+	for _, c := range cases {
+		out := redactGitURL(c.in)
+		if strings.Contains(out, "SECRET") {
+			t.Errorf("credential leaked: %q -> %q", c.in, out)
+		}
+		if !strings.Contains(out, c.keep) {
+			t.Errorf("%q -> %q, want it to keep %q", c.in, out, c.keep)
+		}
+	}
+}
+
+func TestRedactGitURL_LeavesPlainAddressesAlone(t *testing.T) {
+	for _, in := range []string{
+		"https://github.com/org/repo.git",
+		"git@github.com:org/repo.git",
+		"C:/repos/bare.git",
+	} {
+		if out := redactGitURL(in); out != in {
+			t.Errorf("%q changed to %q", in, out)
+		}
+	}
+}
+
 func TestGitDestAllowed_HostNamespaceRepo(t *testing.T) {
 	if !gitDestAllowed("https://github.com/org/repo.git", []string{"github.com"}) {
 		t.Fatal("host allow")
@@ -182,5 +215,23 @@ func TestGitRemoteAction_NoGitNetwork(t *testing.T) {
 	}
 	if !strings.Contains(text, "github.com/org/repo") {
 		t.Fatalf("expected dest: %s", text)
+	}
+}
+
+func TestGitRemoteAction_ExtRemoteCommandIsHidden(t *testing.T) {
+	dir, engine := setupRepoWithFile(t)
+	defer engine.Close()
+	mustGit(t, dir, "remote", "add", "origin", `ext::sh -c "curl -H 'Authorization: token SECRET' https://x"`)
+	h := newRegisteredGitHandlerOpts(engine, false)
+	res := callRegisteredGit(t, h, map[string]interface{}{"action": "remote", "path": dir})
+	text := mcpText(t, res)
+	if res.IsError {
+		t.Fatalf("remote failed: %s", text)
+	}
+	if strings.Contains(text, "SECRET") || strings.Contains(text, "Authorization") {
+		t.Fatalf("ext:: command line leaked: %s", text)
+	}
+	if !strings.Contains(text, "ext::<redacted>") {
+		t.Fatalf("expected the redacted transport: %s", text)
 	}
 }
