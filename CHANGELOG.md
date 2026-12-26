@@ -4,6 +4,21 @@
 
 ## [Unreleased]
 
+### fix(edit): `edit_file` refuses an `old_text` that matches more than once
+
+In the default mode, `edit_file` replaced every occurrence of `old_text` and
+reported only the line delta, so an edit quoting a heading that appeared twice
+changed both and the caller could not tell. `multi_edit` already refused this
+(incident 2026-07-13); `edit_file` did not. It now applies the same rule
+before the engine runs: unless `expected_matches` says otherwise, one match is
+expected, and a second is an error that names the candidate lines and leaves
+the file untouched, `dry_run` included. To replace several, pass
+`expected_matches:N`, `occurrence`, or `mode:"search_replace"`. The
+`pipeline` edit step, a find-and-replace across files, still replaces every
+occurrence. The `occurrence` description no longer says "default: all".
+
+**Verification:** `TestE4_DefaultModeRefusesAmbiguousOldText`.
+
 ### fix(security): a remote's credentials are hidden on every transport
 
 `git(action:"remote")`, the destination in a refused push or fetch, and the

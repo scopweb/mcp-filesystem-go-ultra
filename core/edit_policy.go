@@ -64,6 +64,26 @@ func formatMatchCountError(content, needle string, got, want int) error {
 	return fmt.Errorf("old_text matched %d time(s) (expected %d). Candidates at lines: %s. Quote more context, split the edit, or set expected_matches", got, want, where)
 }
 
+// CheckAmbiguity refuses an old_text that matches a different number of times
+// than the caller asked for (one, unless expected_matches says otherwise).
+// performIntelligentEdit replaces every occurrence, so without this a second
+// match would change text the caller never quoted. Zero matches pass when not
+// strict: the fallback ladder may still find the text.
+func (p EditPolicy) CheckAmbiguity(content, needle string, tolerantWhitespace bool) error {
+	want := 1
+	if p.ExpectedMatches != nil {
+		want = *p.ExpectedMatches
+	}
+	got := countOccurrencesTolerant(content, needle, tolerantWhitespace)
+	if got == want {
+		return nil
+	}
+	if got > 1 || p.Strict || p.ExpectedMatches != nil {
+		return formatMatchCountError(content, needle, got, want)
+	}
+	return nil
+}
+
 func (p EditPolicy) checkMatchCount(content, needle string, got int) error {
 	want := 0
 	if p.ExpectedMatches != nil {

@@ -39,8 +39,8 @@ func contentHashFNVBytes(b []byte) string {
 // countOccurrencesTolerant returns how many literal occurrences of needle are
 // present in haystack. With tolerantWhitespace=true, tab/4-space runs and
 // CRLF/LF are normalized before the count, matching the tolerant matcher the
-// engine uses for performIntelligentEdit. The ambiguity guard runs only on
-// multi_edit batches, so this is intentionally a byte-exact/normalized count
+// engine uses for performIntelligentEdit. The ambiguity guard (multi_edit and
+// edit_file's default mode) needs no more, so this is a byte-exact/normalized count
 // and does not try to enumerate the engine's full fallback ladder.
 func countOccurrencesTolerant(haystack, needle string, tolerantWhitespace bool) int {
 	if needle == "" {
@@ -1319,14 +1319,9 @@ func (e *UltraFastEngine) MultiEdit(ctx context.Context, path string, edits []Mu
 		// a single-edit batch that matches N>1 times succeeds without warning
 		// and the model has no way to know it fanned out. Refuse the edit
 		// before performIntelligentEdit is called and surface the count.
-		ambiguity := countOccurrencesTolerant(currentContent, edit.OldText, tolerantWhitespace)
-		wantMatches := 1
-		if em := editPolicyFrom(ctx).ExpectedMatches; em != nil {
-			wantMatches = *em
-		}
-		if ambiguity != wantMatches && (ambiguity > 1 || editPolicyFrom(ctx).Strict || editPolicyFrom(ctx).ExpectedMatches != nil) {
+		if err := editPolicyFrom(ctx).CheckAmbiguity(currentContent, edit.OldText, tolerantWhitespace); err != nil {
 			detail.Status = EditStatusAmbiguous
-			detail.Error = formatMatchCountError(currentContent, edit.OldText, ambiguity, wantMatches).Error()
+			detail.Error = err.Error()
 			result.FailedEdits++
 			result.Errors = append(result.Errors, fmt.Sprintf("edit %d: %s", i+1, detail.Error))
 			if result.MatchConfidence == "high" {

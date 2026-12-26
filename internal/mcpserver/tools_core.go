@@ -1093,7 +1093,7 @@ func registerCoreTools(reg *toolRegistry) {
 		mcp.WithString("mode", mcp.Description("Edit mode: \"replace\" (default), \"search_replace\", \"regex\", \"delete_range\" (remove lines start_line..end_line, or start_line+line_count), \"replace_range\" (replace lines start_line..end_line, or start_line+line_count, with new_text), \"insert\" (insert new_text before/after anchor without replacing anything)"), mcp.Enum("replace", "search_replace", "regex", "delete_range", "replace_range", "insert")),
 		mcp.WithString("anchor", mcp.Description("Anchor text for mode:\"insert\". Must match exactly once in the file. The anchor is preserved; new_text is inserted on its own line(s).")),
 		mcp.WithString("position", mcp.Description("Where to insert relative to the anchor in mode:\"insert\": \"after\" (default) or \"before\"."), mcp.Enum("after", "before")),
-		mcp.WithNumber("occurrence", mcp.Description("Which occurrence to replace: 1=first, 2=second, -1=last, -2=second-to-last (default: all)")),
+		mcp.WithNumber("occurrence", mcp.Description("Which occurrence to replace: 1=first, 2=second, -1=last, -2=second-to-last. Omitted: old_text must match once")),
 		mcp.WithNumber("start_line", mcp.Description("First line of the range (1-based, inclusive). Used by mode:\"delete_range\" and mode:\"replace_range\". Pair with end_line (absolute) OR line_count (count) — not both.")),
 		mcp.WithNumber("end_line", mcp.Description("Last line of the range — an ABSOLUTE line number, not a count of lines. Used by mode:\"delete_range\" and mode:\"replace_range\". If you know how many lines instead of where they end, use line_count with start_line and omit end_line.")),
 		mcp.WithNumber("line_count", mcp.Description("Number of lines from start_line, as an alternative to end_line. Used by mode:\"delete_range\" and mode:\"replace_range\" — e.g. start_line:100, line_count:50 targets lines 100-149.")),
@@ -1795,6 +1795,11 @@ func registerCoreTools(reg *toolRegistry) {
 			return blocked, nil
 		} else {
 			autoOCCWarn = warn
+		}
+
+		policy := core.EditPolicy{Strict: strict, ExpectedMatches: expectedMatches}
+		if err := policy.CheckAmbiguity(oldContentStr, oldText, tolerantWhitespace); err != nil {
+			return mcp.NewToolResultError(formatToolError(err)), nil
 		}
 
 		result, err := engine.EditFile(ctx, path, oldText, newText, force, dryRun, tolerantWhitespace)

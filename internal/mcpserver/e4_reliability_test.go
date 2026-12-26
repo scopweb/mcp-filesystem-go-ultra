@@ -121,6 +121,38 @@ func TestE4_StrictNoFallbackAndExpectedMatches(t *testing.T) {
 	}
 }
 
+// edit_file's default mode used to replace every occurrence of a non-unique
+// old_text and report only the line delta (a CHANGELOG with two
+// "## [Unreleased]" headings got the same entry twice). It now refuses, as
+// multi_edit does, and names the candidate lines.
+func TestE4_DefaultModeRefusesAmbiguousOldText(t *testing.T) {
+	dir := t.TempDir()
+	reg := newHelpTestRegistry(t, dir)
+	path := filepath.Join(dir, "e.txt")
+	const original = "a\nX\nb\nX\n"
+	if err := os.WriteFile(path, []byte(original), 0644); err != nil {
+		t.Fatal(err)
+	}
+	for _, dryRun := range []bool{false, true} {
+		res := callNamed(t, reg, context.Background(), "edit_file", map[string]interface{}{
+			"path": path, "old_text": "X", "new_text": "Y", "dry_run": dryRun,
+		})
+		text := resultText(t, res)
+		if !res.IsError || !strings.Contains(text, "matched 2 time(s)") || !strings.Contains(text, "2, 4") {
+			t.Fatalf("dry_run=%v: want an ambiguity error with lines 2, 4, got: %s", dryRun, text)
+		}
+		mustFile(t, path, original)
+	}
+
+	unique := callNamed(t, reg, context.Background(), "edit_file", map[string]interface{}{
+		"path": path, "old_text": "b\nX", "new_text": "b\nY",
+	})
+	if unique.IsError {
+		t.Fatal(resultText(t, unique))
+	}
+	mustFile(t, path, "a\nX\nb\nY\n")
+}
+
 func TestE4_NativeBatchRequest(t *testing.T) {
 	dir := t.TempDir()
 	reg := newHelpTestRegistry(t, dir)
