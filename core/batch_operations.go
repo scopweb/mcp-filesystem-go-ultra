@@ -699,6 +699,13 @@ func (m *BatchOperationManager) executeEdit(ctx context.Context, op FileOperatio
 
 	original := string(content)
 
+	// Same rule as edit_file and multi_edit: the engine path replaced every
+	// occurrence and the fallback only the first, so a repeated old_text is
+	// refused before either runs.
+	if err := (EditPolicy{}).CheckAmbiguity(original, op.OldText, false); err != nil {
+		return fmt.Errorf("%s: %w. In batch_operations, use type \"search_and_replace\" to replace every occurrence", op.Path, err)
+	}
+
 	var finalContent string
 
 	// Use performIntelligentEdit when engine is available

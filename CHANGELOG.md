@@ -19,6 +19,16 @@ occurrence. The `occurrence` description no longer says "default: all".
 
 **Verification:** `TestE4_DefaultModeRefusesAmbiguousOldText`.
 
+### fix(batch): a batch `edit` refuses an `old_text` that matches more than once
+
+A `batch_operations` `edit` replaced every occurrence when the engine was
+attached and only the first when it was not. It now refuses a repeated
+`old_text` on both paths, before anything is written, and the error names the
+candidate lines and points to type `search_and_replace`, which replaces every
+occurrence. An atomic batch rolls back as for any other failed operation.
+
+**Verification:** `TestE3BatchEditRefusesAmbiguousOldText`.
+
 ### fix(security): a remote's credentials are hidden on every transport
 
 `git(action:"remote")`, the destination in a refused push or fetch, and the

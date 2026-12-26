@@ -42,6 +42,34 @@ func TestE3BatchRollbackRestoresOverwrittenCopy(t *testing.T) {
 	e3Content(t, src, "source")
 }
 
+// A batch edit whose old_text repeats used to replace every occurrence with
+// the engine and only the first without it. Both paths now refuse it.
+func TestE3BatchEditRefusesAmbiguousOldText(t *testing.T) {
+	for _, withEngine := range []bool{false, true} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "f.txt")
+		const original = "a\nX\nb\nX\n"
+		e3File(t, path, original)
+		m := NewBatchOperationManager(t.TempDir(), 10)
+		if withEngine {
+			e := newTestEngine(dir)
+			defer e.Close()
+			m.SetEngine(e)
+		}
+		result := m.ExecuteBatchContext(context.Background(), BatchRequest{Atomic: true, Operations: []FileOperation{
+			{Type: "edit", Path: path, OldText: "X", NewText: "Y"},
+		}})
+		joined := strings.Join(result.Errors, "\n")
+		for _, r := range result.Results {
+			joined += "\n" + r.Error
+		}
+		if result.Success || !strings.Contains(joined, "matched 2 time(s)") || !strings.Contains(joined, "search_and_replace") {
+			t.Fatalf("withEngine=%v: want an ambiguity error, got %+v", withEngine, result)
+		}
+		e3Content(t, path, original)
+	}
+}
+
 func TestE3JournalPreservesLaterWriter(t *testing.T) {
 	dir := t.TempDir()
 	a := filepath.Join(dir, "a")
