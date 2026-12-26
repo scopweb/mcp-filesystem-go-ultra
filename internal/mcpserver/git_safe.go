@@ -45,6 +45,11 @@ var gitNeutralHooksDir = sync.OnceValue(func() string {
 //     automatic maintenance, whose cruft repacks run each command the
 //     repository's gc.recentObjectsHook names. Stopping the launch covers
 //     every task; gc.auto is a backstop for the gc task only.
+//
+// protocol.ext.allow=never: an ext:: remote is a command line git runs to
+// reach the remote. Git refuses that transport by default, but the
+// repository's own config can allow it again, and then fetch, pull and push
+// run the program the remote names.
 func gitSafeConfigPairs(hooks string) [][2]string {
 	return [][2]string{
 		{"core.fsmonitor", "false"},
@@ -61,6 +66,7 @@ func gitSafeConfigPairs(hooks string) [][2]string {
 		{"diff.submodule", "short"},
 		{"maintenance.auto", "false"},
 		{"gc.auto", "0"},
+		{"protocol.ext.allow", "never"},
 	}
 }
 

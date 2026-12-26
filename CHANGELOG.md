@@ -4,6 +4,22 @@
 
 ## [Unreleased]
 
+### fix(security): a repository can no longer turn the ext:: transport back on
+
+An `ext::` remote is a command line git runs to reach the remote. Git
+refuses that transport by default, but `protocol.ext.allow=always` in the
+repository's own `.git/config` allows it again, and then `git fetch`,
+`pull` and `push` ran the program the remote names, as the user of the
+server. Confirmed here: with that key and an `ext::` remote, a fetch through
+the hardened runner ran the remote's program. Every git command now runs with
+`protocol.ext.allow=never` beside the other overrides, which wins over every
+config file. Push, fetch and pull exist only in the ultra profile with
+`--git-network`.
+
+**Verification:** `TestExecGitCommand_RepositoryCannotAllowExtTransport`
+(its control, a plain `git fetch`, runs the program; the hardened fetch must
+not).
+
 ### fix(edit): `edit_file` refuses an `old_text` that matches more than once
 
 In the default mode, `edit_file` replaced every occurrence of `old_text` and
