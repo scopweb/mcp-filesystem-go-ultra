@@ -113,14 +113,26 @@ type gitIndexEntry struct {
 	path string
 }
 
+// gitIndexReadCap bounds the index listing gitIndexEntries reads. It is far
+// above gitCaptureCap because the whole listing is checked on every git
+// call; a listing cut short could hide an unsafe entry behind the cut, so a
+// cut is an error, not a partial answer. A variable so a test can lower it.
+var gitIndexReadCap = 64 << 20
+
 // gitIndexEntries lists the repository's index the way git uses it: a
 // split index's shared part and a sparse index's collapsed directories are
 // listed as git lists them, and `:(top)` lists the whole index wherever
 // the command runs from.
 func gitIndexEntries(ctx context.Context, repoRoot string) ([]gitIndexEntry, error) {
-	out, err := runGitCaptured(ctx, repoRoot, "git", []string{"ls-files", "-z", "--stage", "--full-name", "--", ":(top)"}, false)
+	args := []string{"ls-files", "-z", "--stage", "--full-name", "--", ":(top)"}
+	out, stderr, cut, err := runGitCapturedLimit(ctx, repoRoot, "git", args, false, nil, false, gitIndexReadCap)
+	// Before the error branch: a cut listing with a failing exit must not
+	// reach the "nothing matched" answer below.
+	if cut {
+		return nil, fmt.Errorf("the index of %s is too large to check (more than %s)", repoRoot, byteLimitText(gitIndexReadCap))
+	}
 	if err != nil {
-		if strings.TrimSpace(out) == "" {
+		if strings.TrimSpace(out+stderr) == "" {
 			// Nothing matched: an empty index, or a repository with no
 			// commits yet.
 			return nil, nil
@@ -143,6 +155,14 @@ func gitIndexEntries(ctx context.Context, repoRoot string) ([]gitIndexEntry, err
 		entries = append(entries, gitIndexEntry{mode: mode, path: path})
 	}
 	return entries, nil
+}
+
+// byteLimitText names a byte limit in MB when it is a whole number of MB.
+func byteLimitText(n int) string {
+	if n >= 1<<20 && n%(1<<20) == 0 {
+		return fmt.Sprintf("%d MB", n>>20)
+	}
+	return fmt.Sprintf("%d bytes", n)
 }
 
 // checkedOutSubmodules returns the directories of the submodules that are

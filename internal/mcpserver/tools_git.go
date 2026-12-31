@@ -1514,6 +1514,25 @@ func runGitCapturedIO(ctx context.Context, dir, command string, args []string, e
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	stdout, stderr, cut, err := runGitCapturedLimit(ctx, dir, command, args, enumerate, stdin, dropRepoEnv, gitCaptureCap)
+	if cut {
+		stdout += "\n[TRUNCADO: salida git cortada a 1MB]\n"
+	}
+	if err != nil && ctx.Err() == nil {
+		return stdout + stderr, err
+	}
+	return stdout, err
+}
+
+// runGitCapturedLimit is the hardened run behind runGitCapturedIO, with the
+// stdout cap as a parameter. It reports a cut as a flag and never adds a
+// notice to stdout, so a caller that parses the output as data can refuse a
+// partial listing instead of reading the notice as part of it. err is the
+// context's error when the context ended, else the exit error with stderr.
+func runGitCapturedLimit(ctx context.Context, dir, command string, args []string, enumerate bool, stdin io.Reader, dropRepoEnv bool, maxStdout int) (stdout, stderr string, cut bool, err error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	var env []string
 	if isGitBin(command) {
 		args, env = applyGitHardening(ctx, dir, command, args, enumerate)
@@ -1529,22 +1548,20 @@ func runGitCapturedIO(ctx context.Context, dir, command string, args []string, e
 	if stdin != nil {
 		cmd.Stdin = stdin
 	}
-	stdout := &cappedBuffer{max: gitCaptureCap}
-	stderr := &cappedBuffer{max: 64 << 10}
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
-	err := cmd.Run()
-	out := stdout.String()
-	if stdout.cut {
-		out += "\n[TRUNCADO: salida git cortada a 1MB]\n"
+	outBuf := &cappedBuffer{max: maxStdout}
+	errBuf := &cappedBuffer{max: 64 << 10}
+	cmd.Stdout = outBuf
+	cmd.Stderr = errBuf
+	runErr := cmd.Run()
+	stdout, stderr, cut = outBuf.String(), errBuf.String(), outBuf.cut
+	switch {
+	case runErr == nil:
+		return stdout, stderr, cut, nil
+	case ctx.Err() != nil:
+		return stdout, stderr, cut, ctx.Err()
+	default:
+		return stdout, stderr, cut, fmt.Errorf("%v: %s", runErr, stderr)
 	}
-	if err != nil {
-		if ctx.Err() != nil {
-			return out, ctx.Err()
-		}
-		return out + stderr.String(), fmt.Errorf("%v: %s", err, stderr.String())
-	}
-	return out, nil
 }
 
 type cappedBuffer struct {

@@ -4,6 +4,30 @@
 
 ## [Unreleased]
 
+### fix(git): the repository safety check reads an index listing over 1 MB
+
+Every `git` call lists the whole index to refuse an entry that git would
+read outside the working tree. The listing went through the 1 MB cap of the
+other git actions, and the cut listing reached the parser with the
+truncation notice glued to its last record. Where the cut fell decided the
+outcome: inside a path, the notice's `:` made it look like a Windows drive
+or stream path and a clean repository was refused ("has an index entry
+`...\n[TRUNCADO: ...` that git would read outside the working tree"); before
+the path, the record was dropped and every entry past the first megabyte went
+unchecked, including the gitlinks the submodule overrides look for.
+
+The index is now read with its own cap, 64 MB, and the cut is a flag from the
+runner, never text in the output. A listing over the cap fails closed: "the
+index of <repo> is too large to check (more than 64 MB)". The other actions
+keep their 1 MB cap and notice. On a 14 000-entry index (1.4 MB listed) the
+check takes about 46 ms against 34 ms on a one-file repository.
+
+**Verification:** `TestGitRepoSafetyCheck_IndexListingOverOneMegabyte` (failed
+before the fix: 9 709 of 14 000 entries) ·
+`TestGitRepoSafetyCheck_UnsafeEntryPastOneMegabyte` ·
+`TestGitRepoSafetyCheck_IndexOverReadCapFailsClosed` ·
+`TestRunGitCaptured_TruncationUnchanged`.
+
 ### fix(security): a repository can no longer turn the ext:: transport back on
 
 An `ext::` remote is a command line git runs to reach the remote. Git
