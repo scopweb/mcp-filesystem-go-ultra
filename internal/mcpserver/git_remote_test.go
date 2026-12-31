@@ -88,6 +88,18 @@ func TestRedactGitSecret_LeavesPlainURLsAlone(t *testing.T) {
 	}
 }
 
+func TestRedactGitURL_KeepsAQueryForTheIssueTools(t *testing.T) {
+	// The issue tools print text with links and a query there is not a
+	// secret, so redactGitURL stays lenient. Only redactGitSecret drops it.
+	in := "see https://example.com/page?utm_source=news for the details"
+	if out := redactGitURL(in); out != in {
+		t.Fatalf("%q changed to %q", in, out)
+	}
+	if out := redactGitSecret(in); strings.Contains(out, "utm_source") {
+		t.Fatalf("redactGitSecret kept the query: %q", out)
+	}
+}
+
 func TestGitDestAllowed_HostNamespaceRepo(t *testing.T) {
 	if !gitDestAllowed("https://github.com/org/repo.git", []string{"github.com"}) {
 		t.Fatal("host allow")
