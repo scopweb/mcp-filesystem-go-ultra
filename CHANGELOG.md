@@ -4,6 +4,28 @@
 
 ## [Unreleased]
 
+### fix(security): a driver behind 1 MB of padding in a repository's config is disarmed
+
+The filter, merge and diff drivers and the config hooks a repository defines
+are listed with `git config --get-regexp` and disarmed one by one. The
+listing went through the 1 MB cap of the other git actions, and it follows
+the order of the config file, which the repository writes. A config padded
+past 1 MB with a harmless key pushed a real driver behind the cut, where it
+was never emptied, and git ran it: confirmed here with `filter.evil.clean`
+after 1.1 MB of `filter.pad.clean`, which a hardened `git add` executed.
+No `--git-network` was needed, so the agent profile was exposed too. The same
+held for a checked-out submodule's config.
+
+Both listings, and the index listing, are now read whole up to 64 MB. Past
+that the git command does not run ("the configuration of <repo> is too large
+to check (more than 64 MB)"), because a driver behind the cut could not be
+disarmed. Any other failure of the listing still lists nothing, as before.
+
+**Verification:** `TestExecGitCommand_DriverPastOneMegabyteOfConfigCannotRun`
+(its control, a plain `git add`, runs the filter; failed before the fix) ·
+`TestExecGitCommand_ConfigOverReadCapFailsClosed` ·
+`TestSubmoduleDriverOverrides_DriverPastOneMegabyteOfConfig`.
+
 ### fix(git): the repository safety check reads an index listing over 1 MB
 
 Every `git` call lists the whole index to refuse an entry that git would

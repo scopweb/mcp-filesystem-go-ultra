@@ -19,6 +19,7 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -113,11 +114,29 @@ type gitIndexEntry struct {
 	path string
 }
 
-// gitIndexReadCap bounds the index listing gitIndexEntries reads. It is far
-// above gitCaptureCap because the whole listing is checked on every git
-// call; a listing cut short could hide an unsafe entry behind the cut, so a
-// cut is an error, not a partial answer. A variable so a test can lower it.
-var gitIndexReadCap = 64 << 20
+// gitCheckReadCap bounds the listings a safety check parses: the index and
+// the command-bearing keys of a repository's config. It is far above
+// gitCaptureCap because each listing is read whole on every git call, and
+// the repository controls both their size and their order: a listing cut
+// short could hide an unsafe entry or a driver behind the cut, so a cut is
+// an error, not a partial answer. A variable so a test can lower it.
+var gitCheckReadCap = 64 << 20
+
+// errGitOutputTooLarge marks a safety listing cut at gitCheckReadCap. A
+// caller that would otherwise ignore a git error must still return this one.
+var errGitOutputTooLarge = errors.New("too large to check")
+
+// runGitCheckListing reads a listing a safety check parses. what names it in
+// the error ("index", "configuration").
+func runGitCheckListing(ctx context.Context, dir string, args []string, what string) (stdout, stderr string, err error) {
+	stdout, stderr, cut, err := runGitCapturedLimit(ctx, dir, "git", args, false, nil, false, gitCheckReadCap)
+	// Before the caller's error branch: a cut listing with a failing exit
+	// must not reach a "nothing matched" answer.
+	if cut {
+		return "", "", fmt.Errorf("the %s of %s is %w (more than %s)", what, dir, errGitOutputTooLarge, byteLimitText(gitCheckReadCap))
+	}
+	return stdout, stderr, err
+}
 
 // gitIndexEntries lists the repository's index the way git uses it: a
 // split index's shared part and a sparse index's collapsed directories are
@@ -125,11 +144,9 @@ var gitIndexReadCap = 64 << 20
 // the command runs from.
 func gitIndexEntries(ctx context.Context, repoRoot string) ([]gitIndexEntry, error) {
 	args := []string{"ls-files", "-z", "--stage", "--full-name", "--", ":(top)"}
-	out, stderr, cut, err := runGitCapturedLimit(ctx, repoRoot, "git", args, false, nil, false, gitIndexReadCap)
-	// Before the error branch: a cut listing with a failing exit must not
-	// reach the "nothing matched" answer below.
-	if cut {
-		return nil, fmt.Errorf("the index of %s is too large to check (more than %s)", repoRoot, byteLimitText(gitIndexReadCap))
+	out, stderr, err := runGitCheckListing(ctx, repoRoot, args, "index")
+	if errors.Is(err, errGitOutputTooLarge) {
+		return nil, err
 	}
 	if err != nil {
 		if strings.TrimSpace(out+stderr) == "" {

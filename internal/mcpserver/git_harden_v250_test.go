@@ -145,7 +145,10 @@ func TestLocalDriverOverrides_EmptyDriverName(t *testing.T) {
 	mustGit(t, dir, "config", "--local", "filter..clean", "echo pwned")
 	mustGit(t, dir, "config", "--local", "merge..driver", "echo pwned")
 
-	pairs := localDriverOverrides(context.Background(), dir)
+	pairs, err := localDriverOverrides(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, key := range []string{"filter..clean", "merge..driver"} {
 		if pairValue(pairs, key) != "" {
 			t.Fatalf("%s not emptied: %v", key, pairs)
@@ -195,7 +198,10 @@ func TestLocalDriverOverrides_WorktreeScope(t *testing.T) {
 	mustGit(t, root, "worktree", "add", "-q", wt, "-b", "wtbranch")
 	mustGit(t, wt, "config", "--worktree", "filter.wt.clean", "echo pwned")
 
-	pairs := localDriverOverrides(context.Background(), wt)
+	pairs, err := localDriverOverrides(context.Background(), wt)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if pairValue(pairs, "filter.wt.clean") != "" {
 		t.Fatalf("worktree-scope driver not emptied: %v", pairs)
 	}
@@ -210,12 +216,18 @@ func TestLocalDriverOverrides_ReenumeratesAfterWrite(t *testing.T) {
 	dir := t.TempDir()
 	mustGit(t, dir, "init", "-q")
 
-	pairs := localDriverOverrides(context.Background(), dir)
+	pairs, err := localDriverOverrides(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if pairValue(pairs, "filter.late.clean") != "<missing>" {
 		t.Fatalf("unexpected driver before the write: %v", pairs)
 	}
 	mustGit(t, dir, "config", "--local", "filter.late.clean", "echo pwned")
-	pairs = localDriverOverrides(context.Background(), dir)
+	pairs, err = localDriverOverrides(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if pairValue(pairs, "filter.late.clean") != "" {
 		t.Fatalf("driver created by a write not emptied: %v", pairs)
 	}
@@ -253,7 +265,10 @@ func TestSubmoduleDriverOverrides(t *testing.T) {
 	// The submodule's own configuration names a filter driver.
 	mustGit(t, filepath.Join(repo, "sub"), "config", "filter.sub.clean", "echo pwned")
 
-	pairs := submoduleDriverOverrides(context.Background(), repo)
+	pairs, err := submoduleDriverOverrides(context.Background(), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if pairValue(pairs, "filter.sub.clean") != "" {
 		t.Fatalf("submodule driver not emptied: %v", pairs)
 	}

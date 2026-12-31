@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -118,20 +119,30 @@ func isGitBin(command string) bool {
 // The drivers are read again for every invocation, so a command that writes
 // the working tree cannot leave a driver that a later command in the same
 // call would run (GHSA-9vjp-x34c-xg6v).
-func applyGitHardening(ctx context.Context, dir, command string, args []string, enumerate bool) ([]string, []string) {
+//
+// An error means the drivers could not all be listed (errGitOutputTooLarge),
+// and the command must not run: one left out would not be disarmed.
+func applyGitHardening(ctx context.Context, dir, command string, args []string, enumerate bool) ([]string, []string, error) {
 	if !isGitBin(command) {
-		return args, nil
+		return args, nil, nil
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	var extra [][2]string
 	if enumerate {
-		extra = localDriverOverrides(ctx, dir)
-		extra = append(extra, submoduleDriverOverrides(ctx, dir)...)
+		local, err := localDriverOverrides(ctx, dir)
+		if err != nil {
+			return nil, nil, err
+		}
+		subs, err := submoduleDriverOverrides(ctx, dir)
+		if err != nil {
+			return nil, nil, err
+		}
+		extra = append(local, subs...)
 	}
 	pairs := append(gitSafeConfigPairs(gitNeutralHooksDir()), extra...)
-	return hardenGitArgv(args, pairs), gitSafeEnviron(pairs)
+	return hardenGitArgv(args, pairs), gitSafeEnviron(pairs), nil
 }
 
 func hardenGitArgv(args []string, pairs [][2]string) []string {
@@ -327,13 +338,24 @@ func gitSafeEnviron(pairs [][2]string) []string {
 // defined in that configuration is turned off. The scopes the user wrote
 // (system, global) and the command scope this process sets are left alone.
 // The probe itself already carries the static overrides, so a core.fsmonitor
-// on the repo cannot run while the list is being read.
-func localDriverOverrides(ctx context.Context, dir string) [][2]string {
-	out, err := runGitCaptured(ctx, dir, "git", []string{"config", "--show-scope", "-z", "--get-regexp", gitDriverPattern}, false)
-	if err != nil {
-		return nil
+// on the repo cannot run while the list is being read. The only error is a
+// listing past gitCheckReadCap; any other failure (exit 1, nothing matched)
+// lists nothing, as before.
+func localDriverOverrides(ctx context.Context, dir string) ([][2]string, error) {
+	return driverPairsFromConfig(ctx, dir, []string{"config", "--show-scope", "-z", "--get-regexp", gitDriverPattern})
+}
+
+// driverPairsFromConfig runs a `config --show-scope -z --get-regexp` listing
+// and turns it into overrides.
+func driverPairsFromConfig(ctx context.Context, dir string, args []string) ([][2]string, error) {
+	out, _, err := runGitCheckListing(ctx, dir, args, "configuration")
+	if errors.Is(err, errGitOutputTooLarge) {
+		return nil, err
 	}
-	return scopedDriverPairs(out)
+	if err != nil {
+		return nil, nil
+	}
+	return scopedDriverPairs(out), nil
 }
 
 // scopedDriverPairs turns a `--show-scope -z` config listing into the
@@ -401,15 +423,22 @@ func driverOverride(key string) (string, string) {
 // Listing them runs only `git config` and `git ls-files`, which start no
 // program. A submodule whose configuration cannot be read is skipped: the
 // nested git cannot read it either, and stops before it runs anything there.
-func submoduleDriverOverrides(ctx context.Context, dir string) [][2]string {
+func submoduleDriverOverrides(ctx context.Context, dir string) ([][2]string, error) {
 	entries, err := gitIndexEntries(ctx, dir)
+	if errors.Is(err, errGitOutputTooLarge) {
+		return nil, err
+	}
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	var pairs [][2]string
 	seen := map[string]bool{}
 	for _, sub := range checkedOutSubmodules(dir, entries) {
-		for _, kv := range submoduleDriverKeys(ctx, sub) {
+		keys, err := submoduleDriverKeys(ctx, sub)
+		if err != nil {
+			return nil, err
+		}
+		for _, kv := range keys {
 			if seen[kv[0]] {
 				continue
 			}
@@ -417,21 +446,17 @@ func submoduleDriverOverrides(ctx context.Context, dir string) [][2]string {
 			pairs = append(pairs, kv)
 		}
 	}
-	return pairs
+	return pairs, nil
 }
 
 // submoduleDriverKeys reads the command-bearing keys a submodule defines,
 // under the submodule's own configuration.
-func submoduleDriverKeys(ctx context.Context, subDir string) [][2]string {
+func submoduleDriverKeys(ctx context.Context, subDir string) ([][2]string, error) {
 	gitDir, err := submoduleGitDir(ctx, subDir)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	out, err := runGitCaptured(ctx, subDir, "git", []string{"--git-dir", gitDir, "config", "--show-scope", "-z", "--get-regexp", gitDriverPattern}, false)
-	if err != nil {
-		return nil
-	}
-	return scopedDriverPairs(out)
+	return driverPairsFromConfig(ctx, subDir, []string{"--git-dir", gitDir, "config", "--show-scope", "-z", "--get-regexp", gitDriverPattern})
 }
 
 // submoduleGitDir resolves the git directory the nested git uses for

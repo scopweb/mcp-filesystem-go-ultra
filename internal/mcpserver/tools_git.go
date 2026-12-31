@@ -1535,7 +1535,11 @@ func runGitCapturedLimit(ctx context.Context, dir, command string, args []string
 	}
 	var env []string
 	if isGitBin(command) {
-		args, env = applyGitHardening(ctx, dir, command, args, enumerate)
+		var hardenErr error
+		args, env, hardenErr = applyGitHardening(ctx, dir, command, args, enumerate)
+		if hardenErr != nil {
+			return "", "", false, hardenErr
+		}
 	}
 	if dropRepoEnv && env != nil {
 		env = stripGitRepoEnv(env)

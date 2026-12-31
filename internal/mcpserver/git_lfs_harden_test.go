@@ -43,7 +43,10 @@ func TestLocalDriverOverrides_EmptiesTheRepositorysLFSPrograms(t *testing.T) {
 		mustGit(t, dir, "config", "--local", key, "program")
 	}
 
-	pairs := localDriverOverrides(context.Background(), dir)
+	pairs, err := localDriverOverrides(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, key := range lfsProgramKeys {
 		if pairValue(pairs, key) != "" {
 			t.Fatalf("%s not emptied: %v", key, pairs)
@@ -64,7 +67,10 @@ func TestLocalDriverOverrides_KeepsTheUsersOwnLFSPrograms(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	mustGit(t, dir, "init", "-q")
 
-	pairs := localDriverOverrides(context.Background(), dir)
+	pairs, err := localDriverOverrides(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, key := range []string{"lfs.extension.mine.clean", "lfs.customtransfer.mine.path", "lfs.standalonetransferagent"} {
 		if pairValue(pairs, key) != "<missing>" {
 			t.Fatalf("the user's own %s was emptied: %v", key, pairs)
@@ -192,7 +198,10 @@ func TestSubmoduleDriverOverrides_EmptiesTheSubmodulesLFSPrograms(t *testing.T) 
 
 	mustGit(t, filepath.Join(repo, "sub"), "config", "lfs.extension.poc.clean", "program")
 
-	pairs := submoduleDriverOverrides(context.Background(), repo)
+	pairs, err := submoduleDriverOverrides(context.Background(), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if pairValue(pairs, "lfs.extension.poc.clean") != "" {
 		t.Fatalf("submodule LFS program not emptied: %v", pairs)
 	}

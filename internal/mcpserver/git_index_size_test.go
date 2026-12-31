@@ -100,13 +100,13 @@ func TestGitRepoSafetyCheck_UnsafeEntryPastOneMegabyte(t *testing.T) {
 	}
 }
 
-// Past gitIndexReadCap the check fails closed with its own reason, not with
+// Past gitCheckReadCap the check fails closed with its own reason, not with
 // a path read out of a partial listing.
 func TestGitRepoSafetyCheck_IndexOverReadCapFailsClosed(t *testing.T) {
 	dir := newBigIndexRepo(t)
-	saved := gitIndexReadCap
-	gitIndexReadCap = 64 << 10
-	t.Cleanup(func() { gitIndexReadCap = saved })
+	saved := gitCheckReadCap
+	gitCheckReadCap = 64 << 10
+	t.Cleanup(func() { gitCheckReadCap = saved })
 
 	err := gitRepoSafetyCheck(context.Background(), dir)
 	if err == nil || !strings.Contains(err.Error(), "too large to check") || strings.Contains(err.Error(), "outside the working tree") {

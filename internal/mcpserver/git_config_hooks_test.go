@@ -53,7 +53,10 @@ func TestLocalDriverOverrides_TurnsOffTheRepositorysConfiguredHooks(t *testing.T
 	writeFileT(t, global, "[hook \"mine\"]\n\tevent = pre-commit\n\tcommand = my-check\n"+
 		"[hook \"aimed\"]\n\tcommand = my-other-check\n")
 
-	pairs := localDriverOverrides(context.Background(), dir)
+	pairs, err := localDriverOverrides(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, key := range []string{"hook.evil.enabled", "hook.Dotted.name.enabled", "hook..enabled", "hook.aimed.enabled"} {
 		if pairValue(pairs, key) != "false" {
 			t.Fatalf("%s not turned off: %v", key, pairs)
@@ -95,7 +98,10 @@ func TestSubmoduleDriverOverrides_TurnsOffConfiguredHooks(t *testing.T) {
 	mustGit(t, filepath.Join(repo, "sub"), "config", "hook.evil.command", "evil")
 	mustGit(t, filepath.Join(repo, "sub"), "config", "hook.evil.event", "post-index-change")
 
-	pairs := submoduleDriverOverrides(context.Background(), repo)
+	pairs, err := submoduleDriverOverrides(context.Background(), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if pairValue(pairs, "hook.evil.enabled") != "false" {
 		t.Fatalf("submodule hook not turned off: %v", pairs)
 	}
