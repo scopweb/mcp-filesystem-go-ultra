@@ -55,6 +55,39 @@ func TestRedactGitURL_LeavesPlainAddressesAlone(t *testing.T) {
 	}
 }
 
+func TestRedactGitSecret_HidesQueryAndFragment(t *testing.T) {
+	cases := []struct{ in, keep string }{
+		{"https://host.example/org/repo.git?access_token=SECRET", "host.example/org/repo.git"},
+		{"https://host.example/org/repo.git#SECRET", "host.example/org/repo.git"},
+		{"https://user:SECRET@host.example/repo.git?access_token=SECRET", "host.example/repo.git"},
+		{"https://host.example/repo.git?a=1#SECRET", "host.example/repo.git"},
+		{"fatal: unable to access 'https://host.example/x.git?access_token=SECRET/': Failed to connect", "Failed to connect"},
+		{"origin\n  fetch: https://host.example/x.git?access_token=SECRET", "host.example/x.git"},
+	}
+	for _, c := range cases {
+		out := redactGitSecret(c.in)
+		if strings.Contains(out, "SECRET") {
+			t.Errorf("credential leaked: %q -> %q", c.in, out)
+		}
+		if !strings.Contains(out, c.keep) {
+			t.Errorf("%q -> %q, want it to keep %q", c.in, out, c.keep)
+		}
+	}
+}
+
+func TestRedactGitSecret_LeavesPlainURLsAlone(t *testing.T) {
+	for _, in := range []string{
+		"https://github.com/org/repo.git",
+		"git@github.com:org/repo.git",
+		"C:/repos/bare.git",
+		"fatal: pathspec 'foo?bar' did not match any file",
+	} {
+		if out := redactGitSecret(in); out != in {
+			t.Errorf("%q changed to %q", in, out)
+		}
+	}
+}
+
 func TestGitDestAllowed_HostNamespaceRepo(t *testing.T) {
 	if !gitDestAllowed("https://github.com/org/repo.git", []string{"github.com"}) {
 		t.Fatal("host allow")

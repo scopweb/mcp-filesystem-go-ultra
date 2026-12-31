@@ -20,6 +20,12 @@ var (
 	// command line, not a URL, so no URL pattern can find a token in it
 	// (GHSA-3vc8-qc33-7g2j in mcp-server-git).
 	gitTransportAddr = regexp.MustCompile(`(?i)(^|[\s'"\x60(=])([a-z][a-z0-9+.-]*)::([^\r\n]*)`)
+	// A remote can carry its secret in the query or in the fragment
+	// ("?access_token=...", "#token"). Git quotes that URL in its own
+	// messages and in the listing of the remote, so the secret would reach
+	// the model (GHSA-wmqp-mjqx-wrvr in mcp-server-git). The scheme is
+	// required, so a bare "path?query" in a message is left alone.
+	gitURLQueryOrFragment = regexp.MustCompile(`(?i)([a-z][a-z0-9+.-]*://[^\s'"]*?[?#])[^\s'"]*`)
 )
 
 type insteadOfRule struct {
@@ -57,8 +63,18 @@ func isURLAddress(addr string) bool {
 	return strings.HasPrefix(first, "//") || strings.Contains(first, "://")
 }
 
+// redactGitSecret is redactGitURL plus the query and the fragment, where a
+// remote can carry its token ("?access_token=...", "#token"). Git quotes
+// that URL in its own messages and in the listing of the remote, so the
+// secret would reach the model (GHSA-wmqp-mjqx-wrvr in mcp-server-git).
+// The URL stays readable: only what follows the "?" or the "#" is dropped.
+func redactGitSecret(raw string) string {
+	s := redactGitURL(raw)
+	return gitURLQueryOrFragment.ReplaceAllString(s, "${1}<redacted>")
+}
+
 func redactGitText(s string) string {
-	return redactGitURL(s)
+	return redactGitSecret(s)
 }
 
 func parseGitInsteadOfRules(configOut string) []insteadOfRule {
@@ -218,7 +234,7 @@ func formatResolvedRemote(r resolvedRemote, compact bool) string {
 func redactGitURLs(urls []string) []string {
 	out := make([]string, len(urls))
 	for i, u := range urls {
-		out[i] = redactGitURL(u)
+		out[i] = redactGitSecret(u)
 	}
 	return out
 }
@@ -307,7 +323,7 @@ func unauthorizedGitDestinations(dests, allow []string) []string {
 		if gitDestAllowed(d, allow) {
 			continue
 		}
-		red := redactGitURL(d)
+		red := redactGitSecret(d)
 		if seen[red] {
 			continue
 		}

@@ -2,6 +2,31 @@
 
 > **Note for humans**: This file grew to ~4700 lines. For changes before v4.6 see `git log --oneline`. Only recent releases are summarized here.
 
+### fix(security): a remote's secret in the query or the fragment no longer reaches the model
+
+The credentials of a remote were hidden where they sit in the userinfo
+(`https://user:***@host`) and in a `<transport>::` address, but a URL can also
+carry its token in the query (`?access_token=...`) or in the fragment
+(`#token`), and git quotes that URL in its own messages. A `git fetch` whose
+remote URL had a token in the query returned the token to the model, twice: in
+the head of the error and in its body. The listing of the remote returned it
+too, in a call that succeeds, with no network and without `--git-network`. This
+is the class of GHSA-wmqp-mjqx-wrvr in mcp-server-git, which the official
+servers published on 25 Dec 2026 with the v2.10.0.
+
+The query and the fragment of a URL are now dropped wherever a remote is shown
+or quoted: the URL stays readable (`https://host/x.git?<redacted>`) and the
+reason of the error is kept, unlike the official fix, which withholds the rest
+of the message. The issue tools keep their own redaction, so a link with a
+query in an issue body is still shown whole.
+
+**Verification:** `TestRedactGitSecret_HidesQueryAndFragment` ·
+`TestRedactGitSecret_LeavesPlainURLsAlone` · a run of the local PoC against
+this tree: 0 of 6 probes leak the token (fetch with a query, fetch with a
+fragment, the listing of the remote, `git status`, `git pull`), against 4 of 6
+before the fix.
+
+### fix(security): a driver behind 1 MB of padding in a repository's config is disarmed
 ## [Unreleased]
 
 ### fix(security): a driver behind 1 MB of padding in a repository's config is disarmed
