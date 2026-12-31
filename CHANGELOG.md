@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+## [4.9.6] - 2026-12-31
+
+v4.9.5 was never published: its tag predates the security fixes that followed
+it. This release carries the changes of v4.9.5 together with those fixes.
+
+Behavior change: `edit_file` and the `edit` of `batch_operations` now refuse an
+`old_text` that matches more than once; they used to replace every occurrence.
+In `edit_file`, pass `expected_matches`, `occurrence` or `mode:"search_replace"`;
+in a batch, use the type `search_and_replace`.
+
 ### fix(security): the stderr of a failing git no longer carries a remote's secret
 
 The query and the fragment of a remote URL were dropped wherever a remote is

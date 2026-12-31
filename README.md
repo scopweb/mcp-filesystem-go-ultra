@@ -1,6 +1,6 @@
 # MCP Filesystem Server Ultra
 
-**v4.9.5** · Go 1.27.5 · MCP 2025-11-25 · stdio · 35 tools ultra / 19 agent / 18 strict
+**v4.9.6** · Go 1.27.5 · MCP 2025-11-25 · stdio · 35 tools ultra / 19 agent / 18 strict
 
 A [Model Context Protocol](https://modelcontextprotocol.io) filesystem server written in Go, designed for **safe file editing by AI agents**: automatic backups with step-through undo, optimistic concurrency to detect external file changes, an accidental-rewrite guard, strict path security, and risk assessment on every mutation. Built for Claude Desktop, Claude Code, and OpenCode, with support for large files, WSL/Windows interoperability, and token-efficient responses.
 
@@ -126,7 +126,7 @@ The file itself is never sent.
 
 The catalog is paid in **every session**: the client asks for `tools/list` once, and the schemas
 and descriptions of the tools it never calls cost exactly as much as the ones it does. These are
-the measured numbers of this tree (v4.9.5). The v4.9.4 tag was 85.418 / 19.351 (ultra),
+the measured numbers of this tree (v4.9.6). The v4.9.4 tag was 85.418 / 19.351 (ultra),
 56.808 / 12.825 (agent) and 52.173 / 11.709 (strict). Since that tag the catalog gained the
 `hidden_breakdown` clause, the blob form of `git show` and the C# lexer note on `analyze_code`;
 the `line_numbers` text got shorter (`N ` instead of cat -n).
@@ -707,7 +707,7 @@ Per-tool usage and limits: https://filesystem.scopweb.com/tools/context-pack/ an
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for the full version history (latest: v4.9.5).
+See [CHANGELOG.md](CHANGELOG.md) for the full version history (latest: v4.9.6).
 
 ---
 
