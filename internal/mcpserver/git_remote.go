@@ -239,6 +239,14 @@ func redactGitURLs(urls []string) []string {
 	return out
 }
 
+// redactGitDestinations redacts each destination on its own and joins the
+// results afterwards. Redacting the joined string would be wrong: the query
+// pattern runs to the next space or quote, so a comma-separated list would
+// lose every destination after the first one.
+func redactGitDestinations(dests []string) string {
+	return strings.Join(redactGitURLs(dests), ",")
+}
+
 func parseGitEndpoint(raw string) (host, path string) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {

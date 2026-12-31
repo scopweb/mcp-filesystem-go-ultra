@@ -1354,7 +1354,7 @@ func gitFetch(ctx context.Context, engine *core.UltraFastEngine, repoRoot string
 		ToolName:  "git",
 		FilePath:  repoRoot,
 		Operation: "fetch",
-		Metadata:  map[string]interface{}{"git_operation": "fetch", "remote": remote, "prune": prune, "destination": redactGitURL(strings.Join(fetchDests, ","))},
+		Metadata:  map[string]interface{}{"git_operation": "fetch", "remote": remote, "prune": prune, "destination": redactGitDestinations(fetchDests)},
 	}
 	if _, err := engine.GetHookManager().ExecuteHooks(ctx, core.HookPreWrite, hookCtx); err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("git fetch denied by hook: %v", err)), nil
@@ -1421,7 +1421,7 @@ func gitPush(ctx context.Context, engine *core.UltraFastEngine, repoRoot string,
 		ToolName:  "git",
 		FilePath:  repoRoot,
 		Operation: "push",
-		Metadata:  map[string]interface{}{"git_operation": "push", "remote": remote, "branch": name, "force": force, "destination": redactGitURL(strings.Join(pushDests, ","))},
+		Metadata:  map[string]interface{}{"git_operation": "push", "remote": remote, "branch": name, "force": force, "destination": redactGitDestinations(pushDests)},
 	}
 	if _, err := engine.GetHookManager().ExecuteHooks(ctx, core.HookPreWrite, hookCtx); err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("git push denied by hook: %v", err)), nil
@@ -1557,7 +1557,12 @@ func runGitCapturedLimit(ctx context.Context, dir, command string, args []string
 	cmd.Stdout = outBuf
 	cmd.Stderr = errBuf
 	runErr := cmd.Run()
-	stdout, stderr, cut = outBuf.String(), errBuf.String(), outBuf.cut
+	// The stderr of git is redacted here, once: both the stderr returned and
+	// the one embedded in the error below come out clean, so no error path has
+	// to redact stderr on its own; the existing wrappers stay, because some
+	// errors also carry stdout. stdout is never redacted: it carries diffs,
+	// file contents and the output of git credential fill.
+	stdout, stderr, cut = outBuf.String(), redactGitText(errBuf.String()), outBuf.cut
 	switch {
 	case runErr == nil:
 		return stdout, stderr, cut, nil

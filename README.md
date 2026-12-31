@@ -133,15 +133,17 @@ the `line_numbers` text got shorter (`N ` instead of cat -n).
 
 | Profile | Tools | Bytes | Tokens (o200k) | Tokens (≈ bytes/4) |
 |---|---|---|---|---|
-| `--profile=ultra` (default) | 35 | 86.325 | 19.547 | 21.581 |
-| `--profile=agent` | 19 | 57.620 | 12.998 | 14.405 |
-| `--profile=strict` | 18 | 52.860 | 11.844 | 13.215 |
+| `--profile=ultra` (default) | 35 | 86.345 | 19.551 | 21.586 |
+| `--profile=agent` | 19 | 57.640 | 13.002 | 14.410 |
+| `--profile=strict` | 18 | 52.880 | 11.848 | 13.220 |
 
-- **Bytes** is the serialized `tools` array of the `tools/list` response. The Windows marshal
-  of this tree (`Tool.MarshalJSON`, the same one stdio sends) lands on these counts: the
-  published `f04f3ee` handshake plus the description deltas since then, which match the
-  14 Dec 2026 wire measurement of `c3efc4c`.
-- **Tokens (o200k)** is that array counted with `tiktoken`'s `o200k_base` on 14 Dec 2026.
+- **Bytes** is the serialized `tools` array of the `tools/list` response, counted on the raw
+  bytes it arrives with on stdio, without reserializing it: Go escapes `<`, `>` and `&` as 6
+  bytes each, and a `JSON.parse` + `JSON.stringify` round trip in Node rewrites them as 1.
+  Measured on 31 Dec 2026 on this tree; the counts match the `Tool.MarshalJSON` marshal that
+  `TestCatalogSerializedBudget` prints.
+- **Tokens (o200k)** is that array counted with `tiktoken`'s `o200k_base` on 31 Dec 2026,
+  over those same raw bytes.
 - **Tokens (≈ bytes/4)** is the estimate the proxy and the research baseline use; it is an
   estimate, not a measurement, and it over-counts by about 10 % against `o200k`.
 

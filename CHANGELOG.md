@@ -2,6 +2,31 @@
 
 > **Note for humans**: This file grew to ~4700 lines. For changes before v4.6 see `git log --oneline`. Only recent releases are summarized here.
 
+## [Unreleased]
+
+### fix(security): the stderr of a failing git no longer carries a remote's secret
+
+The query and the fragment of a remote URL were dropped wherever a remote is
+shown or quoted, but only in the error paths that wrapped their own text: 9 of
+the 56 error results of the git files. The stderr of git itself, as
+`runGitCapturedLimit` captured it, still carried the token in the query or in
+the fragment, and so did the error that embeds it, so any other path that
+returns them could hand it to the model (no such leak was reproduced).
+
+The stderr is now redacted where it is captured, once, in `runGitCapturedLimit`,
+so both the stderr returned and the one embedded in the error come out clean and
+no error path has to redact stderr on its own; the existing wrappers stay,
+because some errors also carry stdout. stdout is never redacted: it carries
+diffs, file contents and the output of `git credential fill`. The `destination`
+metadata of fetch and push redacts each URL on its own and joins the results
+afterwards, so no token survives and no destination is lost: redacting the
+joined list would have kept the first destination only.
+
+**Verification:** `TestRunGitCapturedLimit_RedactsTheStderrOfAFailingGit` (failed
+before the fix: the token was in the stderr and in the error) ·
+`TestRunGitCapturedLimit_KeepsTheStdoutOfAShowIntact` ·
+`TestRedactGitDestinations_KeepsEveryHostAndDropsEveryToken`.
+
 ### fix(security): a remote's secret in the query or the fragment no longer reaches the model
 
 The credentials of a remote were hidden where they sit in the userinfo
@@ -25,9 +50,6 @@ query in an issue body is still shown whole.
 this tree: 0 of 6 probes leak the token (fetch with a query, fetch with a
 fragment, the listing of the remote, `git status`, `git pull`), against 4 of 6
 before the fix.
-
-### fix(security): a driver behind 1 MB of padding in a repository's config is disarmed
-## [Unreleased]
 
 ### fix(security): a driver behind 1 MB of padding in a repository's config is disarmed
 
